@@ -12,6 +12,8 @@
 // ============================================================
 
 import { buscarIndicadoresStatusInvest } from './scraping.js';
+import { buscarIndicadoresStatusInvest } from './scraping.js';
+import { calcularColunasPatrimonio } from './calculos.js';
 
 const ARQUIVO_CSV =
    "https://raw.githubusercontent.com/mec4tronico/painel-financeiro/main/patrimonio_consolidado.csv";
@@ -177,20 +179,16 @@ async function atualizarScraping({ onProgress = () => {} } = {}) {
 
   onProgress(`\nScraping concluído: ${atualizados} OK, ${erros} erros`, erros ? "erro" : "ok");
 
-  // ========================================================
-  // TODO: calculos
-  // Aqui, no futuro, chamar:
-  //   import { calcularColunasPatrimonio } from './calculos.js';
-  //   const dadosCalculados = calcularColunasPatrimonio(dados);
-  //   ... e usar dadosCalculados no lugar de dados abaixo.
-  // Por enquanto, NÃO chamamos calculos.js.
-  // ========================================================
-
-  onProgress("Gravando CSV no GitHub...");
-  const respGrav = await gravarNoWorker(dados, cabecalho);
-  onProgress(`CSV gravado. Commit: ${respGrav.commit || '(sem commit)'}`, "ok");
-
-  return { total, atualizados, erros, commit: respGrav.commit || null };
+let dadosParaGravar = dados;
+try {
+  onProgress("Calculando indicadores...");
+  dadosParaGravar = calcularColunasPatrimonio(dados);
+} catch (e) {
+  onProgress(`⚠️ Falha no cálculo (${e.message}). Gravando CSV sem cálculos.`, "erro");
 }
 
-export { atualizarScraping };
+onProgress("Gravando CSV no GitHub...");
+const respGrav = await gravarNoWorker(dadosParaGravar, cabecalho);
+onProgress(`CSV gravado. Commit: ${respGrav.commit || '(sem commit)'}`, "ok");
+
+return { total, atualizados, erros, commit: respGrav.commit || null };
