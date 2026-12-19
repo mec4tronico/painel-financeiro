@@ -8,26 +8,33 @@
   <link rel="stylesheet" href="./estilo.css">
 </head>
 <body>
-  <header> ... </header>
+  <header>
+    <div class="logo">₿</div>
+    <h1>Finanças Online — Patrimônio</h1>
+    <div class="subtitulo">Gestão de carteira</div>
+  </header>
+
   <nav class="abas" id="abas">
     <button data-aba="visao-geral" class="ativo">📊 Visão Geral</button>
     <button data-aba="acoes">📈 Ações</button>
     <button data-aba="fiis">🏢 FIIs</button>
     <button data-aba="tabela">📋 Tabela de Patrimônio</button>
   </nav>
+
   <main>
     <section id="visao-geral" class="aba-conteudo ativa"></section>
-    <section id="acoes" class="aba-conteudo"></section>
-    <section id="fiis" class="aba-conteudo"></section>
-    <section id="tabela" class="aba-conteudo">
-      <div class="barra-acoes">
-        <button id="btnAtualizar" class="btn-atualizar">🔄 Atualizar dados</button>
-        <span id="statusInline" class="status-inline"></span>
+
+    <section id="acoes" class="aba-conteudo">
+      <div class="construcao">
+        <h2>📈 Visão das Ações</h2>
+        <p>🚧 Em construção.</p>
+        <div class="grade-caixas">
+          <div class="caixa-vazia"><span><span class="icone">📊</span>Desempenho das ações</span></div>
+          <div class="caixa-vazia"><span><span class="icone">💵</span>Dividendos recebidos</span></div>
+          <div class="caixa-vazia"><span><span class="icone">📉</span>Valorização vs IBOV</span></div>
+          <div class="caixa-vazia"><span><span class="icone">🏆</span>Top / Bottom performers</span></div>
+        </div>
       </div>
-      <div id="tabela-wrap" class="tabela-wrap"></div>
-      <div id="logBox" class="log-box">Aguardando atualização...</div>
     </section>
-  </main>
-  <script type="module" src="./principal.js"></script>
-</body>
-</html>
+
+    <section id="fiis" class="aba-conteudo
