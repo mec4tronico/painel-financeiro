@@ -1,0 +1,197 @@
+// ============================================================
+// atualizar.js (versão simplificada)
+// ============================================================
+// Responsabilidade:
+// 1. Ler patrimonio_consolidado.csv
+// 2. Fazer scraping de cada ativo (via scraping.js)
+// 3. Atualizar as colunas mapeadas
+// 4. Gravar o CSV atualizado no GitHub (via Worker de CSV)
+//
+// NÃO chama calculos.js nesta primeira etapa.
+// O ponto de integração está marcado com "TODO: calculos".
+// ============================================================
+
+import { buscarIndicadoresStatusInvest } from './scraping.js';
+
+const ARQUIVO_CSV =
+  "https://raw.githubusercontent.com/SEU_USUARIO/SEU_REPO/main/patrimonio_consolidado.csv";
+
+const URL_WORKER_CSV =
+  "https://financasonline-csv.augusto-gouveia2000.workers.dev/";
+
+// ============================================================
+// MAPEAMENTO: título do StatusInvest → coluna do CSV
+// (só os campos que o scraping.js retorna hoje)
+// ============================================================
+const MAPEAMENTO = {
+  "Valor atual":        "ValorAtual",
+  "Min. 52 semanas":    "Min52",
+  "Máx. 52 semanas":    "Max52",
+  "Dividend Yield":     "DY",
+  "Valorização (12m)":  "Valorizacao"
+};
+
+// ============================================================
+// UTILITÁRIOS CSV
+// ============================================================
+function separarLinhaCSV(linha) {
+  const valores = [];
+  let atual = "";
+  let dentroAspas = false;
+  for (let i = 0; i < linha.length; i++) {
+    const c = linha[i];
+    if (c === '"') {
+      if (dentroAspas && linha[i + 1] === '"') { atual += '"'; i++; }
+      else dentroAspas = !dentroAspas;
+    } else if (c === ',' && !dentroAspas) {
+      valores.push(atual); atual = "";
+    } else atual += c;
+  }
+  valores.push(atual);
+  return valores;
+}
+
+function escaparCSV(valor) {
+  if (valor === undefined || valor === null) return "";
+  const s = String(valor);
+  if (/[",\n\r]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
+  return s;
+}
+
+function formatarDataAtualizacao() {
+  const d = new Date();
+  const p = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
+
+// ============================================================
+// LER CSV
+// ============================================================
+async function carregarPatrimonio() {
+  const resp = await fetch(`${ARQUIVO_CSV}?t=${Date.now()}`, { cache: 'no-store' });
+  if (!resp.ok) throw new Error(`Não foi possível carregar CSV (HTTP ${resp.status}).`);
+  const texto = await resp.text();
+  const linhas = texto.trim().split(/\r?\n/);
+  const cabecalho = separarLinhaCSV(linhas[0]).map(v => v.trim());
+  const dados = [];
+  for (let i = 1; i < linhas.length; i++) {
+    if (!linhas[i].trim()) continue;
+    const valores = separarLinhaCSV(linhas[i]);
+    while (valores.length < cabecalho.length) valores.push("");
+    const reg = {};
+    cabecalho.forEach((c, idx) => reg[c] = valores[idx] || "");
+    dados.push(reg);
+  }
+  return { cabecalho, dados };
+}
+
+// ============================================================
+// GRAVAR CSV
+// ============================================================
+function gerarCSV(dados, cabecalho) {
+  const linhas = [cabecalho.map(escaparCSV).join(',')];
+  for (const reg of dados) {
+    linhas.push(cabecalho.map(c => escaparCSV(reg[c] || "")).join(','));
+  }
+  return linhas.join('\n');
+}
+
+async function gravarNoWorker(dados, cabecalho) {
+  const resp = await fetch(URL_WORKER_CSV, {
+    method: "POST",
+    headers: { "Content-Type": "text/csv; charset=UTF-8" },
+    body: gerarCSV(dados, cabecalho)
+  });
+  let json;
+  try { json = await resp.json(); } catch { throw new Error(`Worker de CSV: resposta inválida (HTTP ${resp.status})`); }
+  if (!resp.ok || !json.sucesso) throw new Error(json.erro || `Worker de CSV: HTTP ${resp.status}`);
+  return json;
+}
+
+// ============================================================
+// VALIDAR RESULTADO DO SCRAPING
+// ============================================================
+function dadosValidos(dados) {
+  if (!dados) return false;
+  const campos = ["valorAtual", "min52", "max52", "dy", "valorizacao"];
+  for (const c of campos) {
+    const v = dados[c];
+    if (v !== undefined && v !== null && !(typeof v === "string" && (v.trim() === "" || v.trim().toUpperCase() === "ERRO"))) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// ============================================================
+// FUNÇÃO PRINCIPAL
+// ============================================================
+async function atualizarScraping({ onProgress = () => {} } = {}) {
+  onProgress("Carregando patrimonio_consolidado.csv...");
+  const { cabecalho, dados } = await carregarPatrimonio();
+
+  if (dados.length === 0) throw new Error("CSV vazio.");
+
+  const total = dados.length;
+  let atualizados = 0, erros = 0;
+
+  onProgress(`Total de ativos: ${total}`);
+  onProgress(`Colunas: ${cabecalho.join(', ')}`);
+
+  // Colunas viáveis (existem no cabeçalho)
+  const colunasViaveis = {};
+  for (const [titulo, coluna] of Object.entries(MAPEAMENTO)) {
+    if (cabecalho.includes(coluna)) colunasViaveis[coluna] = titulo;
+  }
+  onProgress(`Colunas que serão atualizadas: ${Object.keys(colunasViaveis).join(', ') || '(nenhuma)'}`);
+
+  for (let i = 0; i < total; i++) {
+    const reg = dados[i];
+    const ticker = reg.Ativo;
+    onProgress(`\nProcessando ${i+1}/${total}: ${ticker} (${reg.Tipo})`);
+
+    try {
+      const res = await buscarIndicadoresStatusInvest(reg.Ativo, reg.Tipo);
+      if (!dadosValidos(res)) {
+        erros++;
+        onProgress(`  ⚠️ Nenhum indicador encontrado. Mantendo dados anteriores.`, "erro");
+        continue;
+      }
+      reg.DataAtualizacao = formatarDataAtualizacao();
+
+      let encontrados = 0;
+      for (const [titulo, valor] of Object.entries(res)) {
+        if (["ticker", "diagnostico", "erroDiagnostico", "etapaFalha"].includes(titulo)) continue;
+        const col = MAPEAMENTO[titulo];
+        if (col && valor && valor !== "ERRO" && valor !== "VAZIO" && cabecalho.includes(col)) {
+          reg[col] = valor;
+          encontrados++;
+        }
+      }
+      atualizados++;
+      onProgress(`  ✅ OK (${encontrados} indicadores atualizados)`, "ok");
+    } catch (e) {
+      erros++;
+      onProgress(`  ❌ ERRO: ${e.message}`, "erro");
+    }
+  }
+
+  onProgress(`\nScraping concluído: ${atualizados} OK, ${erros} erros`, erros ? "erro" : "ok");
+
+  // ========================================================
+  // TODO: calculos
+  // Aqui, no futuro, chamar:
+  //   import { calcularColunasPatrimonio } from './calculos.js';
+  //   const dadosCalculados = calcularColunasPatrimonio(dados);
+  //   ... e usar dadosCalculados no lugar de dados abaixo.
+  // Por enquanto, NÃO chamamos calculos.js.
+  // ========================================================
+
+  onProgress("Gravando CSV no GitHub...");
+  const respGrav = await gravarNoWorker(dados, cabecalho);
+  onProgress(`CSV gravado. Commit: ${respGrav.commit || '(sem commit)'}`, "ok");
+
+  return { total, atualizados, erros, commit: respGrav.commit || null };
+}
+
+export { atualizarScraping };
