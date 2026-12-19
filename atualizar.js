@@ -161,13 +161,13 @@ async function atualizarScraping({ onProgress = () => {} } = {}) {
       reg.DataAtualizacao = formatarDataAtualizacao();
 
       let encontrados = 0;
-      if (["ticker", "diagnostico", "erroDiagnostico", "etapaFalha"].includes(titulo)) continue;
+      for (const [titulo, valor] of Object.entries(res)) {
+        if (["ticker", "diagnostico", "erroDiagnostico", "etapaFalha"].includes(titulo)) continue;
         const col = MAPEAMENTO[titulo];
         if (!col || !cabecalho.includes(col)) continue;
-      
+
         if (col === 'DY') {
           const dyNovo = parseFloat(String(valor).replace(',', '.'));
-          const dyAntigo = parseFloat(String(reg.DY || '').replace(',', '.'));
           if (!isFinite(dyNovo) || dyNovo <= 0) {
             // scraping não trouxe DY válido: preserva o antigo e marca alerta
             estadoDY.set(reg.Ativo, 'alerta');
@@ -178,12 +178,13 @@ async function atualizarScraping({ onProgress = () => {} } = {}) {
           encontrados++;
           continue;
         }
-      
+
         if (valor && valor !== "ERRO" && valor !== "VAZIO") {
           reg[col] = valor;
           encontrados++;
         }
       }
+
       atualizados++;
       onProgress(`  ✅ OK (${encontrados} indicadores atualizados)`, "ok");
     } catch (e) {
@@ -196,19 +197,19 @@ async function atualizarScraping({ onProgress = () => {} } = {}) {
 
   salvarEstadoDY(estadoDY); // persiste o alerta no localStorage
 
-let dadosParaGravar = dados;
-try {
-  onProgress("Calculando indicadores...");
-  dadosParaGravar = calcularColunasPatrimonio(dados);
-} catch (e) {
-  onProgress(`⚠️ Falha no cálculo (${e.message}). Gravando CSV sem cálculos.`, "erro");
-}
+  let dadosParaGravar = dados;
+  try {
+    onProgress("Calculando indicadores...");
+    dadosParaGravar = calcularColunasPatrimonio(dados);
+  } catch (e) {
+    onProgress(`⚠️ Falha no cálculo (${e.message}). Gravando CSV sem cálculos.`, "erro");
+  }
 
-onProgress("Gravando CSV no GitHub...");
-const respGrav = await gravarNoWorker(dadosParaGravar, cabecalho);
-onProgress(`CSV gravado. Commit: ${respGrav.commit || '(sem commit)'}`, "ok");
-   
-return { total, atualizados, erros, commit: respGrav.commit || null };
+  onProgress("Gravando CSV no GitHub...");
+  const respGrav = await gravarNoWorker(dadosParaGravar, cabecalho);
+  onProgress(`CSV gravado. Commit: ${respGrav.commit || '(sem commit)'}`, "ok");
+
+  return { total, atualizados, erros, commit: respGrav.commit || null };
 }
 
 export { atualizarScraping };
