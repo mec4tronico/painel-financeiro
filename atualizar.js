@@ -14,7 +14,7 @@
 import { buscarIndicadoresStatusInvest } from './scraping.js';
 
 const ARQUIVO_CSV =
-  "https://raw.githubusercontent.com/SEU_USUARIO/SEU_REPO/main/patrimonio_consolidado.csv";
+   "https://raw.githubusercontent.com/mec4tronico/painel-financeiro/main/patrimonio_consolidado.csv";
 
 const URL_WORKER_CSV =
   "https://financasonline-csv.augusto-gouveia2000.workers.dev/";
