@@ -20,15 +20,14 @@ const URL_WORKER_CSV =
   "https://financasonline-csv.augusto-gouveia2000.workers.dev/";
 
 // ============================================================
-// MAPEAMENTO: título do StatusInvest → coluna do CSV
-// (só os campos que o scraping.js retorna hoje)
+// MAPEAMENTO: chave do scraping.js → coluna do CSV
 // ============================================================
 const MAPEAMENTO = {
-  "Valor atual":        "ValorAtual",
-  "Min. 52 semanas":    "Min52",
-  "Máx. 52 semanas":    "Max52",
-  "Dividend Yield":     "DY",
-  "Valorização (12m)":  "Valorizacao"
+  "valorAtual":   "ValorAtual",
+  "min52":        "Min52",
+  "max52":        "Max52",
+  "dy":           "DY",
+  "valorizacao":  "Valorizacao"
 };
 
 // ============================================================
