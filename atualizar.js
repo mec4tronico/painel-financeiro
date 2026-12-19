@@ -13,6 +13,7 @@
 
 import { buscarIndicadoresStatusInvest } from './scraping.js';
 import { calcularColunasPatrimonio } from './calculos.js';
+import { estadoDY } from './estado.js';
 
 const ARQUIVO_CSV =
    "https://raw.githubusercontent.com/mec4tronico/painel-financeiro/main/patrimonio_consolidado.csv";
@@ -160,10 +161,25 @@ async function atualizarScraping({ onProgress = () => {} } = {}) {
       reg.DataAtualizacao = formatarDataAtualizacao();
 
       let encontrados = 0;
-      for (const [titulo, valor] of Object.entries(res)) {
-        if (["ticker", "diagnostico", "erroDiagnostico", "etapaFalha"].includes(titulo)) continue;
+      if (["ticker", "diagnostico", "erroDiagnostico", "etapaFalha"].includes(titulo)) continue;
         const col = MAPEAMENTO[titulo];
-        if (col && valor && valor !== "ERRO" && valor !== "VAZIO" && cabecalho.includes(col)) {
+        if (!col || !cabecalho.includes(col)) continue;
+      
+        if (col === 'DY') {
+          const dyNovo = parseFloat(String(valor).replace(',', '.'));
+          const dyAntigo = parseFloat(String(reg.DY || '').replace(',', '.'));
+          if (!isFinite(dyNovo) || dyNovo <= 0) {
+            // scraping não trouxe DY válido: preserva o antigo e marca alerta
+            estadoDY.set(reg.Ativo, 'alerta');
+            continue;
+          }
+          reg.DY = valor;
+          estadoDY.set(reg.Ativo, 'ok');
+          encontrados++;
+          continue;
+        }
+      
+        if (valor && valor !== "ERRO" && valor !== "VAZIO") {
           reg[col] = valor;
           encontrados++;
         }
