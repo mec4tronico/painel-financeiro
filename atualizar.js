@@ -13,7 +13,7 @@
 
 import { buscarIndicadoresStatusInvest } from './scraping.js';
 import { calcularColunasPatrimonio } from './calculos.js';
-import { estadoDY } from './estado.js';
+import { estadoDY, salvarEstadoDY } from './estado.js';
 
 const ARQUIVO_CSV =
    "https://raw.githubusercontent.com/mec4tronico/painel-financeiro/main/patrimonio_consolidado.csv";
@@ -193,6 +193,8 @@ async function atualizarScraping({ onProgress = () => {} } = {}) {
   }
 
   onProgress(`\nScraping concluído: ${atualizados} OK, ${erros} erros`, erros ? "erro" : "ok");
+
+  salvarEstadoDY(estadoDY); // persiste o alerta no localStorage
 
 let dadosParaGravar = dados;
 try {
