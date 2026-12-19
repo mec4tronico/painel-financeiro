@@ -1,7 +1,7 @@
 // ============================================================
 // aba_tabela.js — renderiza a Tabela de Patrimônio
 // ============================================================
-
+import { estadoDY } from './estado.js';
 export function renderizarTabelaPatrimonio(cabecalho, dados) {
   try {
     const wrap = document.getElementById('tabela-wrap');
@@ -17,6 +17,9 @@ export function renderizarTabelaPatrimonio(cabecalho, dados) {
         else if (['LucroPrejuizo', 'Rentabilidade'].includes(col)) {
           const n = parseFloat(String(valor).replace(',', '.'));
           if (isFinite(n)) classe = n > 0 ? 'positivo' : (n < 0 ? 'negativo' : 'zero');
+        }
+        if (col === 'DY' && estadoDY.get(linha.Ativo) === 'alerta') {
+          classe = 'dy-alerta';
         }
         return `<td class="${classe}">${valor}</td>`;
       }).join('') + '</tr>';
