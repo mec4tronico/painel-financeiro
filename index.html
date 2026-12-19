@@ -353,13 +353,21 @@
       const linhas = texto.trim().split(/\r?\n/);
       const cabecalho = linhas[0].split(',');
       const dados = linhas.slice(1).map(l => {
-        const valores = l.split(',');
+        const valores = [];
+        let atual = '', dentroAspas = false;
+        for (let i = 0; i < l.length; i++) {
+          const ch = l[i];
+          if (ch === '"') { dentroAspas = !dentroAspas; continue; }
+          if (ch === ',' && !dentroAspas) { valores.push(atual); atual = ''; continue; }
+          atual += ch;
+        }
+        valores.push(atual);
         const obj = {};
-        cabecalho.forEach((c, i) => obj[c] = valores[i] ?? '');
+        cabecalho.forEach((c, i) => obj[c] = (valores[i] ?? '').trim());
         return obj;
       });
       return { cabecalho, dados };
-    }
+    } 
 
     async function recarregarTabela() {
       const texto = await carregarCSV();
