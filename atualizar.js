@@ -12,7 +12,6 @@
 // ============================================================
 
 import { buscarIndicadoresStatusInvest } from './scraping.js';
-import { buscarIndicadoresStatusInvest } from './scraping.js';
 import { calcularColunasPatrimonio } from './calculos.js';
 
 const ARQUIVO_CSV =
