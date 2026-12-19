@@ -189,5 +189,8 @@ try {
 onProgress("Gravando CSV no GitHub...");
 const respGrav = await gravarNoWorker(dadosParaGravar, cabecalho);
 onProgress(`CSV gravado. Commit: ${respGrav.commit || '(sem commit)'}`, "ok");
-
+   
 return { total, atualizados, erros, commit: respGrav.commit || null };
+}
+
+export { atualizarScraping };
