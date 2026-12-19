@@ -317,3 +317,9 @@ td.zero { color: #9aaab8; }
     grid-template-columns: 1fr;
   }
 }
+
+td.dy-alerta {
+  color: #b26a00;
+  background: #fff4d6;
+  font-weight: 600;
+}
