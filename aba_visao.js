@@ -55,17 +55,26 @@ function renderizarSomatorios(dados) {
   const riscoMin = dados.reduce((s, d) => s + (converterNumero(d.RiscoFinanceiroMin52) || 0), 0);
   const rendaAnual = dados.reduce((s, d) => s + (converterNumero(d.RendaAnualEstimada) || 0), 0);
 
-  // Ajuste até a média 52s
-  let ajusteMedia = 0;
+  // Patrimônio que a carteira teria se cada ativo estivesse na média 52s
+  let patrimonioNaMedia = 0;
   for (const d of dados) {
     const qtd = converterNumero(d.Quantidade);
     const min = converterNumero(d.Min52);
     const max = converterNumero(d.Max52);
-    const val = converterNumero(d.ValorAtual);
-    if (![qtd, min, max, val].every(Number.isFinite)) continue;
+    if (![qtd, min, max].every(Number.isFinite)) continue;
     const media = (min + max) / 2;
-    ajusteMedia += (qtd * media) - (qtd * val);
+    patrimonioNaMedia += qtd * media;
   }
+
+  // Relação da carteira com a média (100% = exatamente na média)
+  const relacaoMedia = patrimonioNaMedia > 0
+    ? (patrimonioAtual / patrimonioNaMedia) * 100
+    : NaN;
+
+  // Diferença absoluta em relação à média
+  const diferencaMedia = Number.isFinite(patrimonioNaMedia)
+    ? patrimonioAtual - patrimonioNaMedia
+    : NaN;
 
   const nTotal = dados.length;
   const nAcoes = dados.filter(d => String(d.Tipo).toLowerCase() === 'acoes').length;
@@ -73,7 +82,6 @@ function renderizarSomatorios(dados) {
 
   const dyMedioPonderado = patrimonioAtual > 0 ? (rendaAnual / patrimonioAtual) * 100 : NaN;
 
-  const pctAjuste = patrimonioAtual > 0 ? (ajusteMedia / patrimonioAtual) * 100 : NaN;
   const pctPotencial = patrimonioAtual > 0 ? (potencialMax / patrimonioAtual) * 100 : NaN;
   const pctRisco = patrimonioAtual > 0 ? (riscoMin / patrimonioAtual) * 100 : NaN;
 
@@ -85,8 +93,15 @@ function renderizarSomatorios(dados) {
         <div class="valor">${fmtMoeda(patrimonioAtual)}</div>
       </div>
       <div class="vg-card grande">
-        <div class="rotulo">Ajuste até média 52s</div>
-        <div class="valor ${pctAjuste > 0 ? 'verde' : pctAjuste < 0 ? 'vermelho' : ''}">${fmtPctSinal(pctAjuste)}</div>
+        <div class="rotulo">Posição vs. média 52s</div>
+        <div class="valor ${relacaoMedia > 100 ? 'verde' : relacaoMedia < 100 ? 'vermelho' : ''}">
+          ${Number.isFinite(relacaoMedia) ? fmtPct(relacaoMedia) + ' da média' : '—'}
+        </div>
+        <div class="detalhe ${diferencaMedia > 0 ? 'verde' : diferencaMedia < 0 ? 'vermelho' : ''}">
+          ${Number.isFinite(diferencaMedia)
+            ? (diferencaMedia > 0 ? '+ ' : '− ') + fmtMoeda(Math.abs(diferencaMedia))
+            : ''}
+        </div>
       </div>
       <div class="vg-card">
         <div class="rotulo">Potencial até máximas</div>
