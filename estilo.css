@@ -236,6 +236,9 @@ td.zero { color: #9aaab8; }
 .vg-card .valor.verde { color: var(--verde); }
 .vg-card .valor.vermelho { color: var(--vermelho); }
 
+.vg-card .detalhe.verde { color: var(--verde); }
+.vg-card .detalhe.vermelho { color: var(--vermelho); }
+
 /* Tabelas de saúde por classe */
 .vg-saude-grid {
   display: grid;
