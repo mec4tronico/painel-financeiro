@@ -2,7 +2,7 @@
 
 const CSV_ACOES_URL = 'https://raw.githubusercontent.com/mec4tronico/painel-financeiro/main/acoes.csv';
 const WORKER_FUNDAMENTOS = 'https://painelfinanceiro-fundamento.augusto-gouveia2000.workers.dev/?arquivo=acoes.csv';
-const DELAY_MS = 500;
+const DELAY_MS = 2000;
 
 function log(msg) {
   const el = document.getElementById('log');
@@ -13,8 +13,18 @@ function log(msg) {
   el.scrollTop = el.scrollHeight;
 }
 
+// --- CSV: parse com remoção de aspas e escaping só quando necessário ---
+
 function parseCSV(texto) {
-  return texto.trim().split(/\r?\n/).map(l => l.split(','));
+  return texto.trim().split(/\r?\n/).map(l =>
+    l.split(',').map(c => c.trim().replace(/^"(.*)"$/, '$1').replace(/""/g, '"'))
+  );
+}
+
+function escaparCampo(v) {
+  const s = String(v ?? '');
+  if (/[",\n]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
+  return s;
 }
 
 function extrairTickers(textoCSV) {
@@ -30,11 +40,13 @@ function montarCSV(registros) {
   const header = 'Ativo,ROE,DivLiqEBITDA,Setor,DataAtualizacao';
   const linhas = registros.map(r =>
     [r.ativo, r.roe, r.divLiqEbitda, r.setor, r.dataAtualizacao]
-      .map(v => `"${String(v ?? '').replace(/"/g, '""')}"`)
+      .map(escaparCampo)
       .join(',')
   );
   return [header, ...linhas].join('\n');
 }
+
+// --- fluxo principal ---
 
 async function atualizarAcoes() {
   const btn = document.getElementById('btnAtualizarAcoes');
