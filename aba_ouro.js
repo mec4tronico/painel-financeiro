@@ -1,5 +1,5 @@
 // ============================================================
-// aba_ouro.js — aba Ouro: cotação do ouro + rentabilidade vs ouro
+// aba_ouro.js — aba Ouro: cotação + rentabilidade vs ouro
 // Fontes: Worker de cotação + ouro.csv + patrimonio_consolidado.csv
 // ============================================================
 
@@ -58,24 +58,22 @@ function formatarDataHora(iso) {
   } catch { return iso; }
 }
 
-// ---------- busca cotação do ouro hoje (Worker) ----------
+// ---------- cotação do ouro hoje (Worker) ----------
 async function buscarCotacaoOuro() {
   const resp = await fetch(API_OURO, { cache: 'no-store' });
   if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
   const data = await resp.json();
-
   if (data.erro) throw new Error(data.erro);
   if (data.ouroBRLg == null || !Number.isFinite(Number(data.ouroBRLg))) {
     throw new Error('Resposta sem ouroBRLg: ' + JSON.stringify(data).slice(0, 200));
   }
-
   return {
     precoBRLg: Number(data.ouroBRLg),
     atualizado: data.atualizado || new Date().toISOString()
   };
 }
 
-// ---------- cálculo por ativo ----------
+// ---------- cálculo vs ouro ----------
 async function calcularVsOuro() {
   const [respOuro, respPatr] = await Promise.all([
     fetch(CSV_OURO + '?t=' + Date.now(), { cache: 'no-store' }),
@@ -102,20 +100,13 @@ async function calcularVsOuro() {
     const mg = (valorInvestido / cotacaoData) * 1000;
 
     if (!porAtivo[ativo]) {
-      porAtivo[ativo] = {
-        ativo,
-        valorInvestidoTotal: 0,
-        mgTotal: 0,
-        valorAtual: 0
-      };
+      porAtivo[ativo] = { ativo, valorInvestidoTotal: 0, mgTotal: 0, valorAtual: 0 };
     }
     porAtivo[ativo].valorInvestidoTotal += valorInvestido;
     porAtivo[ativo].mgTotal += mg;
 
     const p = mapaPatr[ativo];
-    if (p) {
-      porAtivo[ativo].valorAtual = num(p.ValorAtualPosicao);
-    }
+    if (p) porAtivo[ativo].valorAtual = num(p.ValorAtualPosicao);
   }
 
   return Object.values(porAtivo);
@@ -134,8 +125,8 @@ export async function renderizarAbaOuro() {
 
     <div class="ouro-card-grande" id="ouroCard">
       <div class="rotulo">Cotação do Ouro (BRL/g)</div>
-      <div class="valor" id="ouroValor">—</div>
-      <div class="detalhe" id="ouroDetalhe">Buscando cotação...</div>
+      <div class="valor" id="ouroValor">R$ 0,00</div>
+      <div class="detalhe" id="ouroDetalhe">Clique em "Atualizar Ouro" para buscar a cotação.</div>
     </div>
 
     <div class="ouro-tabela-wrap" id="ouroTabelaWrap"></div>`;
@@ -159,11 +150,7 @@ export async function renderizarAbaOuro() {
       if (valorEl) valorEl.textContent = fmtR(precoBRLg);
       if (detalheEl) detalheEl.textContent = `Atualizado em ${formatarDataHora(atualizado)}`;
 
-      // Calcula valor do ouro hoje e rentabilidade por ativo
-      let mgTotal = 0;
-      let valorOuroTotal = 0;
-      let valorAtualTotal = 0;
-      let valorInvestidoTotal = 0;
+      let mgTotal = 0, valorOuroTotal = 0, valorAtualTotal = 0, valorInvestidoTotal = 0;
 
       const linhas = ativos.map(a => {
         const valorOuroHoje = (a.mgTotal / 1000) * precoBRLg;
@@ -175,7 +162,6 @@ export async function renderizarAbaOuro() {
         return { ...a, valorOuroHoje, rentVsOuro };
       });
 
-      // Ordena por rentabilidade vs ouro (maior → menor)
       linhas.sort((a, b) => b.rentVsOuro - a.rentVsOuro);
 
       const rentTotal = valorOuroTotal > 0 ? (valorAtualTotal / valorOuroTotal - 1) * 100 : 0;
@@ -207,9 +193,7 @@ export async function renderizarAbaOuro() {
               <th>Rentab. vs Ouro</th>
             </tr>
           </thead>
-          <tbody>
-            ${linhasHtml}
-          </tbody>
+          <tbody>${linhasHtml}</tbody>
           <tfoot>
             <tr>
               <td><strong>Total</strong></td>
@@ -235,5 +219,5 @@ export async function renderizarAbaOuro() {
   }
 
   btn?.addEventListener('click', atualizar);
-  await atualizar();
+  // NÃO chama atualizar() aqui — só no clique
 }
