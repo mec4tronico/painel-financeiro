@@ -1,16 +1,27 @@
 // ============================================================
-// aba_acoes.js — aba Ações: slider 52s + cards + renda mensal
+// aba_acoes.js — aba Ações: cards + slider 52s + renda mensal
 // ============================================================
 
 const CSV_PATRIMONIO = 'https://raw.githubusercontent.com/mec4tronico/painel-financeiro/main/patrimonio_consolidado.csv';
 const CSV_ACOES = 'https://raw.githubusercontent.com/mec4tronico/painel-financeiro/main/acoes.csv';
-const TETO_DY_ACOES = 10; // % — teto para a nota de Renda
+const WORKER_FUNDAMENTOS = 'https://painelfinanceiro-fundamento.augusto-gouveia2000.workers.dev/?arquivo=acoes.csv';
+const TETO_DY_ACOES = 10; // %
+const DELAY_MS = 2000;
 
 // ---------- utilitários ----------
 function parseCSV(texto) {
-  return texto.trim().split(/\r?\n/).map(l =>
-    l.split(',').map(c => c.trim().replace(/^"(.*)"$/, '$1').replace(/""/g, '"'))
-  );
+  return texto.trim().split(/\r?\n/).map(l => {
+    const valores = [];
+    let atual = '', dentroAspas = false;
+    for (let i = 0; i < l.length; i++) {
+      const ch = l[i];
+      if (ch === '"') { dentroAspas = !dentroAspas; continue; }
+      if (ch === ',' && !dentroAspas) { valores.push(atual); atual = ''; continue; }
+      atual += ch;
+    }
+    valores.push(atual);
+    return valores.map(c => c.trim());
+  });
 }
 
 function csvParaObjetos(texto) {
@@ -24,9 +35,19 @@ function csvParaObjetos(texto) {
   });
 }
 
+function escaparCampo(v) {
+  const s = String(v ?? '');
+  if (/[",\n]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
+  return s;
+}
+
+// Corrigido: detecta formato BR (vírgula decimal) vs US (ponto decimal)
 function num(v) {
   if (v == null) return 0;
-  const s = String(v).replace(/[%R$\s]/g, '').replace(/\./g, '').replace(',', '.');
+  let s = String(v).replace(/[%R$\s]/g, '');
+  if (s.includes(',')) {
+    s = s.replace(/\./g, '').replace(',', '.');
+  }
   const n = parseFloat(s);
   return isNaN(n) ? 0 : n;
 }
@@ -40,38 +61,32 @@ function fmtPct(v, casas = 1) {
 }
 
 // ---------- notas individuais (0–10) ----------
-
-// ROE e ROA: regra de 3 em função da média ponderada (média = 5, teto 10, piso 0)
 function notaPorMedia(valor, media) {
   if (!media || media <= 0) return 0;
   return Math.min(10, Math.max(0, (valor / media) * 5));
 }
 
-// DivLiqEBITDA (invertida: menor é melhor)
 function notaDivLiqEbitda(v) {
   if (v <= 0.5) return 10;
-  if (v <= 2.5) return 10 - ((v - 0.5) / 2.0) * 5;   // 10 → 5
-  if (v <= 4.0) return 5 - ((v - 2.5) / 1.5) * 5;    // 5 → 0
+  if (v <= 2.5) return 10 - ((v - 0.5) / 2.0) * 5;
+  if (v <= 4.0) return 5 - ((v - 2.5) / 1.5) * 5;
   return 0;
 }
 
-// DivLiqPL (invertida)
 function notaDivLiqPl(v) {
   if (v <= 0.3) return 10;
-  if (v <= 1.0) return 10 - ((v - 0.3) / 0.7) * 5;   // 10 → 5
-  if (v <= 2.0) return 5 - ((v - 1.0) / 1.0) * 5;    // 5 → 0
+  if (v <= 1.0) return 10 - ((v - 0.3) / 0.7) * 5;
+  if (v <= 2.0) return 5 - ((v - 1.0) / 1.0) * 5;
   return 0;
 }
 
-// Liquidez corrente (maior é melhor)
 function notaLiquidez(v) {
   if (v >= 2.0) return 10;
-  if (v >= 1.0) return 5 + ((v - 1.0) / 1.0) * 5;    // 5 → 10
-  if (v >= 0.5) return (v - 0.5) / 0.5 * 5;          // 0 → 5
+  if (v >= 1.0) return 5 + ((v - 1.0) / 1.0) * 5;
+  if (v >= 0.5) return (v - 0.5) / 0.5 * 5;
   return 0;
 }
 
-// Média de um par, ignorando 0.0 (não aplicável). Se ambos 0.0 → 5 (neutro).
 function mediaPar(a, b) {
   const va = a > 0 ? a : null;
   const vb = b > 0 ? b : null;
@@ -97,13 +112,11 @@ function fraseLiquidez(score) {
   if (score >= 4) return 'apertada';
   return 'crítica';
 }
-
 function frasePreco(posicao) {
   if (posicao < 30) return 'Está na baixa';
   if (posicao <= 70) return 'Está no meio';
   return 'Está no topo';
 }
-
 function fraseRenda(dy) {
   if (dy >= 0.8 * TETO_DY_ACOES) return 'Paga muito bem';
   if (dy >= 0.4 * TETO_DY_ACOES) return 'Paga bem';
@@ -142,19 +155,16 @@ function calcularAcoes(patrimonio, fundamentos) {
         rendaMensal,
         valorMedio,
         qtd,
-        peso: 0 // preenchido depois
+        peso: 0
       };
     });
 
-  // pesos = valorMedio / soma
   const somaValorMedio = acoes.reduce((s, a) => s + a.valorMedio, 0) || 1;
   acoes.forEach(a => { a.peso = (a.valorMedio / somaValorMedio) * 100; });
 
-  // médias ponderadas de ROE e ROA
   const mediaPondROE = acoes.reduce((s, a) => s + (a.peso * a.roe), 0) / 100;
   const mediaPondROA = acoes.reduce((s, a) => s + (a.peso * a.roa), 0) / 100;
 
-  // notas
   acoes.forEach(a => {
     a.notaROE = notaPorMedia(a.roe, mediaPondROE);
     a.notaROA = notaPorMedia(a.roa, mediaPondROA);
@@ -164,14 +174,14 @@ function calcularAcoes(patrimonio, fundamentos) {
     a.notaDivLiqPl = a.divLiqPl > 0 ? notaDivLiqPl(a.divLiqPl) : 0;
     a.alavancagem = mediaPar(a.notaDivLiqEbitda, a.notaDivLiqPl);
 
-    a.liquidezScore = a.liquidez > 0 ? notaLiquidez(a.liquidez) : 5; // 0.0 → neutro
+    a.liquidezScore = a.liquidez > 0 ? notaLiquidez(a.liquidez) : 5;
 
-    a.negocio = a.rentabilidade + a.alavancagem + a.liquidezScore; // 0–30
+    a.negocio = a.rentabilidade + a.alavancagem + a.liquidezScore;
 
-    a.precoScore = (1 - a.posicao / 100) * 35; // 0–35
-    a.rendaScore = Math.min(a.dy / TETO_DY_ACOES, 1) * 35; // 0–35
+    a.precoScore = (1 - a.posicao / 100) * 35;
+    a.rendaScore = Math.min(a.dy / TETO_DY_ACOES, 1) * 35;
 
-    a.nota = a.precoScore + a.rendaScore + a.negocio; // 0–100
+    a.nota = a.precoScore + a.rendaScore + a.negocio;
 
     a.faixa = a.nota > 67 ? 'verde' : (a.nota >= 33 ? 'amarelo' : 'laranja');
   });
@@ -255,7 +265,6 @@ function renderRenda(acoes) {
       <span class="valor">${fmtR(a.rendaMensal)} · ${fmtPct((a.rendaMensal / total) * 100)}</span>
     </div>`).join('');
 
-  // donut Top 5 + Outros
   const outros = total - top5.reduce((s, a) => s + a.rendaMensal, 0);
   const fatias = [...top5.map(a => ({ nome: a.ativo, valor: a.rendaMensal })), { nome: 'Outros', valor: outros }];
   const cores = ['#2f7fd8', '#0a7d3b', '#b26a00', '#c2410c', '#5a6b7d', '#d7e2ef'];
@@ -291,12 +300,62 @@ function renderRenda(acoes) {
     </div>`;
 }
 
+// ---------- atualizar fundamentos ----------
+async function atualizarFundamentos(btn, statusEl) {
+  btn.disabled = true;
+  if (statusEl) statusEl.textContent = 'Atualizando fundamentos...';
+  try {
+    const respCSV = await fetch(CSV_ACOES + '?t=' + Date.now(), { cache: 'no-store' });
+    if (!respCSV.ok) throw new Error(`HTTP ${respCSV.status} ao ler acoes.csv`);
+    const tickers = csvParaObjetos(await respCSV.text()).map(o => o.Ativo).filter(Boolean);
+
+    const registros = [];
+    for (const ticker of tickers) {
+      try {
+        const r = await window.buscarFundamentosAcao(ticker);
+        registros.push(r);
+        if (statusEl) statusEl.textContent = `Atualizando... ${ticker}`;
+      } catch (e) {
+        registros.push({
+          ativo: ticker, roe: '0.0', divLiqEbitda: '0.0',
+          liquidezCorrente: '0.0', roa: '0.0', divLiqPl: '0.0',
+          setor: '0.0', dataAtualizacao: new Date().toISOString().slice(0, 10)
+        });
+      }
+      await new Promise(res => setTimeout(res, DELAY_MS));
+    }
+
+    const header = 'Ativo,ROE,DivLiqEBITDA,LiquidezCorrente,ROA,DivLiqPL,Setor,DataAtualizacao';
+    const linhas = registros.map(r =>
+      [r.ativo, r.roe, r.divLiqEbitda, r.liquidezCorrente, r.roa, r.divLiqPl, r.setor, r.dataAtualizacao]
+        .map(escaparCampo).join(',')
+    );
+    const csvNovo = [header, ...linhas].join('\n');
+
+    const respPost = await fetch(WORKER_FUNDAMENTOS, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/csv; charset=UTF-8' },
+      body: csvNovo
+    });
+    if (!respPost.ok) {
+      const t = await respPost.text().catch(() => '');
+      throw new Error(`Worker HTTP ${respPost.status}: ${t}`);
+    }
+    if (statusEl) statusEl.textContent = 'Fundamentos atualizados.';
+  } catch (e) {
+    console.error('[Ações] erro ao atualizar fundamentos:', e);
+    if (statusEl) statusEl.textContent = 'Erro: ' + e.message;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// ---------- render principal ----------
 export async function renderizarAbaAcoes(dadosPatrimonio) {
   const secao = document.getElementById('acoes');
   if (!secao) return;
 
   try {
-    // dadosPatrimonio pode vir do principal.js; se não vier, busca do CSV
     let patrimonio = dadosPatrimonio;
     if (!Array.isArray(patrimonio) || !patrimonio.length) {
       const resp = await fetch(CSV_PATRIMONIO + '?t=' + Date.now(), { cache: 'no-store' });
@@ -309,13 +368,26 @@ export async function renderizarAbaAcoes(dadosPatrimonio) {
     const { acoes } = calcularAcoes(patrimonio, fundamentos);
 
     secao.innerHTML = `
+      <div class="barra-acoes">
+        <button id="btnAtualizarFundamentosAcoes" class="btn-atualizar">🔄 Atualizar Fundamentos</button>
+        <span id="statusFundamentosAcoes" class="status-inline"></span>
+      </div>
       <div class="acoes-layout">
-        ${renderSlider(acoes)}
-        <div class="acoes-direita">
+        <div class="acoes-esquerda">
           ${renderCards(acoes)}
+        </div>
+        <div class="acoes-direita">
+          ${renderSlider(acoes)}
           ${renderRenda(acoes)}
         </div>
       </div>`;
+
+    const btn = document.getElementById('btnAtualizarFundamentosAcoes');
+    const statusEl = document.getElementById('statusFundamentosAcoes');
+    btn?.addEventListener('click', async () => {
+      await atualizarFundamentos(btn, statusEl);
+      await renderizarAbaAcoes(patrimonio);
+    });
   } catch (e) {
     console.error('[Ações] erro:', e);
     secao.innerHTML = `<div class="erro-aba">Erro ao carregar a aba Ações: ${e.message}</div>`;
