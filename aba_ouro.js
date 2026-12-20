@@ -61,12 +61,9 @@ function formatarDataHora(iso) {
 // ---------- cotação do ouro hoje (Worker) ----------
 async function buscarCotacaoOuro() {
   const resp = await fetch(API_OURO, { cache: 'no-store' });
-  if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-  const data = await resp.json();
-  if (data.erro) throw new Error(data.erro);
-  if (data.ouroBRLg == null || !Number.isFinite(Number(data.ouroBRLg))) {
-    throw new Error('Resposta sem ouroBRLg: ' + JSON.stringify(data).slice(0, 200));
-  }
+  const data = await resp.json().catch(() => ({}));
+  if (!resp.ok || data.erro) throw new Error(data.erro || `HTTP ${resp.status}`);
+  if (!(Number(data.ouroBRLg) > 0)) throw new Error('Resposta sem ouroBRLg válido');
   return {
     precoBRLg: Number(data.ouroBRLg),
     atualizado: data.atualizado || new Date().toISOString()
@@ -100,16 +97,67 @@ async function calcularVsOuro() {
     const mg = (valorInvestido / cotacaoData) * 1000;
 
     if (!porAtivo[ativo]) {
-      porAtivo[ativo] = { ativo, valorInvestidoTotal: 0, mgTotal: 0, valorAtual: 0 };
+      porAtivo[ativo] = {
+        ativo, valorInvestidoTotal: 0, mgTotal: 0,
+        valorAtual: 0, min52: 0, media52: 0, max52: 0
+      };
     }
     porAtivo[ativo].valorInvestidoTotal += valorInvestido;
     porAtivo[ativo].mgTotal += mg;
 
     const p = mapaPatr[ativo];
-    if (p) porAtivo[ativo].valorAtual = num(p.ValorAtualPosicao);
+    if (p) {
+      porAtivo[ativo].valorAtual = num(p.ValorAtualPosicao);
+      porAtivo[ativo].min52 = num(p.ValorPosicaoMin52);
+      porAtivo[ativo].media52 = num(p.ValorPosicaoMedia52);
+      porAtivo[ativo].max52 = num(p.ValorPosicaoMax52);
+    }
   }
 
   return Object.values(porAtivo);
+}
+
+// ---------- gráfico de faixa (min/média/max 52s + atual + breakeven) ----------
+function renderizarFaixaOuro(linhas) {
+  if (!linhas.length) return '';
+
+  const linhasOrdenadas = [...linhas].sort((a, b) => {
+    const da = a.breakeven > 0 ? (a.valorAtual / a.breakeven - 1) : 0;
+    const db = b.breakeven > 0 ? (b.valorAtual / b.breakeven - 1) : 0;
+    return da - db;
+  });
+
+  const itensHtml = linhasOrdenadas.map(l => {
+    const lo = Math.min(l.min52, l.valorAtual, l.breakevenValorOuro);
+    const hi = Math.max(l.max52, l.valorAtual, l.breakevenValorOuro);
+    const span = (hi - lo) || 1;
+    const pos = v => (((v - lo) / span) * 100).toFixed(1);
+    const diffPct = l.breakeven > 0 ? ((l.valorAtual / l.breakevenValorOuro - 1) * 100) : 0;
+    const corDiff = diffPct >= 0 ? 'verde' : 'vermelho';
+
+    return `
+      <div class="ouro-faixa-linha">
+        <div class="ouro-faixa-ativo">${l.ativo}</div>
+        <div class="ouro-faixa-trilha-wrap">
+          <div class="ouro-faixa-trilha" style="left:${pos(l.min52)}%; right:${(100 - pos(l.max52)).toFixed(1)}%;"></div>
+          <div class="ouro-faixa-ponto ouro-faixa-atual"
+               style="left:${pos(l.valorAtual)}%;"
+               title="Valor atual: ${fmtR(l.valorAtual)}"></div>
+          <div class="ouro-faixa-ponto ouro-faixa-breakeven"
+               style="left:${pos(l.breakevenValorOuro)}%;"
+               title="Equilíbrio com o ouro: ${fmtR(l.breakevenValorOuro)}"></div>
+        </div>
+        <div class="ouro-faixa-diff ${corDiff}">${diffPct >= 0 ? '+' : ''}${fmtPct(diffPct)}</div>
+      </div>`;
+  }).join('');
+
+  return `
+    <div class="ouro-faixa-legenda">
+      <span><span class="ouro-legenda-cor ouro-legenda-atual"></span>Valor atual</span>
+      <span><span class="ouro-legenda-cor ouro-legenda-breakeven"></span>Equilíbrio com o ouro</span>
+      <span><span class="ouro-legenda-cor ouro-legenda-faixa"></span>Min 52s → Max 52s</span>
+    </div>
+    <div class="ouro-faixa-corpo">${itensHtml}</div>`;
 }
 
 // ---------- render ----------
@@ -118,6 +166,24 @@ export async function renderizarAbaOuro() {
   if (!secao) return;
 
   secao.innerHTML = `
+    <style>
+      .ouro-faixa-legenda{display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:#777;margin:4px 0 14px;}
+      .ouro-legenda-cor{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:4px;vertical-align:-2px;}
+      .ouro-legenda-atual{background:#2563eb;}
+      .ouro-legenda-breakeven{background:#333;border-radius:2px;transform:rotate(45deg);width:10px;height:10px;}
+      .ouro-legenda-faixa{background:linear-gradient(to right,#fff3cd,#e8a317);border-radius:2px;width:18px;height:8px;}
+      .ouro-faixa-linha{display:grid;grid-template-columns:72px 1fr 70px;align-items:center;gap:10px;padding:5px 0;}
+      .ouro-faixa-ativo{font-size:13px;font-weight:600;}
+      .ouro-faixa-trilha-wrap{position:relative;height:22px;}
+      .ouro-faixa-trilha{position:absolute;top:7px;height:8px;border-radius:4px;background:linear-gradient(to right,#fff3cd,#e8a317);}
+      .ouro-faixa-ponto{position:absolute;top:2px;width:13px;height:13px;margin-left:-6.5px;}
+      .ouro-faixa-atual{border-radius:50%;background:#2563eb;border:2px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.15);}
+      .ouro-faixa-breakeven{background:#333;transform:rotate(45deg);width:11px;height:11px;margin-left:-5.5px;top:3.5px;}
+      .ouro-faixa-diff{font-size:12px;font-weight:600;text-align:right;}
+      .ouro-faixa-diff.verde{color:#1a7f37;}
+      .ouro-faixa-diff.vermelho{color:#c0392b;}
+    </style>
+
     <div class="barra-acoes">
       <button id="btnAtualizarOuro" class="btn-atualizar">🔄 Atualizar Ouro</button>
       <span id="statusOuro" class="status-inline"></span>
@@ -129,12 +195,15 @@ export async function renderizarAbaOuro() {
       <div class="detalhe" id="ouroDetalhe">Clique em "Atualizar Ouro" para buscar a cotação.</div>
     </div>
 
+    <div class="ouro-faixa-wrap" id="ouroFaixaWrap"></div>
+
     <div class="ouro-tabela-wrap" id="ouroTabelaWrap"></div>`;
 
   const btn = document.getElementById('btnAtualizarOuro');
   const status = document.getElementById('statusOuro');
   const valorEl = document.getElementById('ouroValor');
   const detalheEl = document.getElementById('ouroDetalhe');
+  const faixaWrap = document.getElementById('ouroFaixaWrap');
   const tabelaWrap = document.getElementById('ouroTabelaWrap');
 
   async function atualizar() {
@@ -155,26 +224,40 @@ export async function renderizarAbaOuro() {
       const linhas = ativos.map(a => {
         const valorOuroHoje = (a.mgTotal / 1000) * precoBRLg;
         const rentVsOuro = valorOuroHoje > 0 ? (a.valorAtual / valorOuroHoje - 1) * 100 : 0;
+        // preço que o ouro precisaria custar (R$/g) para esse ativo empatar
+        const breakevenPrecoOuro = a.mgTotal > 0 ? a.valorAtual / (a.mgTotal / 1000) : 0;
         mgTotal += a.mgTotal;
         valorOuroTotal += valorOuroHoje;
         valorAtualTotal += a.valorAtual;
         valorInvestidoTotal += a.valorInvestidoTotal;
-        return { ...a, valorOuroHoje, rentVsOuro };
+        return {
+          ...a,
+          valorOuroHoje,
+          rentVsOuro,
+          breakeven: breakevenPrecoOuro,       // R$/g — para a tabela
+          breakevenValorOuro: valorOuroHoje    // R$ — mesmo valor usado no gráfico de faixa
+        };
       });
 
       linhas.sort((a, b) => b.rentVsOuro - a.rentVsOuro);
 
       const rentTotal = valorOuroTotal > 0 ? (valorAtualTotal / valorOuroTotal - 1) * 100 : 0;
 
+      // gráfico de faixa, acima da tabela
+      if (faixaWrap) faixaWrap.innerHTML = renderizarFaixaOuro(linhas);
+
       const linhasHtml = linhas.map(l => {
         const cor = l.rentVsOuro >= 0 ? 'verde' : 'vermelho';
+        const corBreak = l.breakeven > precoBRLg ? 'verde' : 'vermelho';
         return `
           <tr>
             <td class="ouro-ativo">${l.ativo}</td>
             <td>${fmtR(l.valorInvestidoTotal)}</td>
             <td>${l.mgTotal.toFixed(0)} mg</td>
+            <td>${fmtR(l.media52)}</td>
             <td>${fmtR(l.valorOuroHoje)}</td>
             <td>${fmtR(l.valorAtual)}</td>
+            <td class="ouro-rent ${corBreak}">${fmtR(l.breakeven)}/g</td>
             <td class="ouro-rent ${cor}">${fmtPct(l.rentVsOuro)}</td>
           </tr>`;
       }).join('');
@@ -188,8 +271,10 @@ export async function renderizarAbaOuro() {
               <th>Ativo</th>
               <th>Investido</th>
               <th>Ouro (mg)</th>
+              <th>52s Médio</th>
               <th>Valor do Ouro Hoje</th>
               <th>Valor Atual</th>
+              <th>Breakeven c/ Ouro</th>
               <th>Rentab. vs Ouro</th>
             </tr>
           </thead>
@@ -199,8 +284,10 @@ export async function renderizarAbaOuro() {
               <td><strong>Total</strong></td>
               <td><strong>${fmtR(valorInvestidoTotal)}</strong></td>
               <td><strong>${mgTotal.toFixed(0)} mg</strong></td>
+              <td>—</td>
               <td><strong>${fmtR(valorOuroTotal)}</strong></td>
               <td><strong>${fmtR(valorAtualTotal)}</strong></td>
+              <td>${fmtR(precoBRLg)}/g (hoje)</td>
               <td class="ouro-rent ${corTotal}"><strong>${fmtPct(rentTotal)}</strong></td>
             </tr>
           </tfoot>
@@ -212,6 +299,7 @@ export async function renderizarAbaOuro() {
       console.error('[Ouro] erro:', e);
       if (status) status.textContent = 'Erro: ' + e.message;
       if (detalheEl) detalheEl.textContent = 'Não foi possível obter a cotação.';
+      if (faixaWrap) faixaWrap.innerHTML = '';
       if (tabelaWrap) tabelaWrap.innerHTML = `<div class="erro-aba">Erro ao carregar: ${e.message}</div>`;
     } finally {
       btn.disabled = false;
