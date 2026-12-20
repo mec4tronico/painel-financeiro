@@ -37,9 +37,9 @@ function extrairTickers(textoCSV) {
 }
 
 function montarCSV(registros) {
-  const header = 'Ativo,ROE,DivLiqEBITDA,Setor,DataAtualizacao';
+  const header = 'Ativo,ROE,DivLiqEBITDA,LiquidezCorrente,ROA,DivLiqPL,Setor,DataAtualizacao';
   const linhas = registros.map(r =>
-    [r.ativo, r.roe, r.divLiqEbitda, r.setor, r.dataAtualizacao]
+    [r.ativo, r.roe, r.divLiqEbitda, r.liquidezCorrente, r.roa, r.divLiqPl, r.setor, r.dataAtualizacao]
       .map(escaparCampo)
       .join(',')
   );
@@ -54,7 +54,7 @@ async function atualizarAcoes() {
   log('Iniciando atualização de ações...');
 
   try {
-    const respCSV = await fetch(CSV_ACOES_URL + '?t=' + Date.now());
+    const respCSV = await fetch(CSV_ACOES_URL + '?t=' + Date.now(), { cache: 'no-store' });
     if (!respCSV.ok) throw new Error(`Falha ao ler acoes.csv: HTTP ${respCSV.status}`);
     const textoCSV = await respCSV.text();
     const tickers = extrairTickers(textoCSV);
@@ -65,10 +65,19 @@ async function atualizarAcoes() {
       try {
         const r = await window.buscarFundamentosAcao(ticker);
         registros.push(r);
-        log(`✓ ${ticker} — ROE=${r.roe} | DivLiqEBITDA=${r.divLiqEbitda} | Setor=${r.setor || '(vazio)'}`);
+        log(`✓ ${ticker} — ROE=${r.roe} | DivLiqEBITDA=${r.divLiqEbitda} | LiqCorr=${r.liquidezCorrente} | ROA=${r.roa} | DivLiqPL=${r.divLiqPl} | Setor=${r.setor || '(vazio)'}`);
       } catch (e) {
         log(`✗ ${ticker} — erro: ${e.message}`);
-        registros.push({ ativo: ticker, roe: '', divLiqEbitda: '', setor: '', dataAtualizacao: new Date().toISOString().slice(0, 10) });
+        registros.push({
+          ativo: ticker,
+          roe: '0.0',
+          divLiqEbitda: '0.0',
+          liquidezCorrente: '0.0',
+          roa: '0.0',
+          divLiqPl: '0.0',
+          setor: '0.0',
+          dataAtualizacao: new Date().toISOString().slice(0, 10)
+        });
       }
       await new Promise(res => setTimeout(res, DELAY_MS));
     }
@@ -99,7 +108,7 @@ async function carregarTabela() {
   const tbody = document.querySelector('#tabelaAcoes tbody');
   if (!tbody) return;
   try {
-    const resp = await fetch(CSV_ACOES_URL + '?t=' + Date.now());
+    const resp = await fetch(CSV_ACOES_URL + '?t=' + Date.now(), { cache: 'no-store' });
     const texto = await resp.text();
     const linhas = parseCSV(texto);
     const header = linhas[0].map(h => h.trim());
