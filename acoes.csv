@@ -1,16 +1,16 @@
-Ativo,ROE,DivLiqEBITDA,Setor,DataAtualizacao
-MBRF3,4.22,4.20,Consumo não Cíclico,2026-12-20
-DIRR3,32.92,0.49,Consumo Cíclico,2026-12-20
-BBSE3,68.17,-,Financeiro e Outros,2026-12-20
-SYNE3,7.00,-,Financeiro e Outros,2026-12-20
-BRAP4,3.76,-,Materiais Básicos,2026-12-20
-ITSA4,19.30,0.17,Financeiro e Outros,2026-12-20
-TAEE11,20.01,4.91,Utilidade Pública,2026-12-20
-CPFE3,24.70,1.93,Utilidade Pública,2026-12-20
-CMIG4,17.95,4.41,Utilidade Pública,2026-12-20
-VALE3,1.12,0.93,Materiais Básicos,2026-12-20
-SANB11,10.41,-,Financeiro e Outros,2026-12-20
-PETR4,27.82,0.70,Petróleo. Gás e Biocombustíveis,2026-12-20
-CMIN3,19.25,0.61,Materiais Básicos,2026-12-20
-B3SA3,30.24,-0.28,Financeiro e Outros,2026-12-20
-AXIA3,15.74,5.49,Utilidade Pública,2026-12-20
+Ativo,ROE,DivLiqEBITDA,LiquidezCorrente,ROA,DivLiqPL,Setor,DataAtualizacao
+MBRF3,0.0,0.0,0.0,0.0,0.0,0.0,0.0
+DIRR3,0.0,0.0,0.0,0.0,0.0,0.0,0.0
+BBSE3,0.0,0.0,0.0,0.0,0.0,0.0,0.0
+SYNE3,0.0,0.0,0.0,0.0,0.0,0.0,0.0
+BRAP4,0.0,0.0,0.0,0.0,0.0,0.0,0.0
+ITSA4,0.0,0.0,0.0,0.0,0.0,0.0,0.0
+TAEE11,0.0,0.0,0.0,0.0,0.0,0.0,0.0
+CPFE3,0.0,0.0,0.0,0.0,0.0,0.0,0.0
+CMIG4,0.0,0.0,0.0,0.0,0.0,0.0,0.0
+VALE3,0.0,0.0,0.0,0.0,0.0,0.0,0.0
+SANB11,0.0,0.0,0.0,0.0,0.0,0.0,0.0
+PETR4,0.0,0.0,0.0,0.0,0.0,0.0,0.0
+CMIN3,0.0,0.0,0.0,0.0,0.0,0.0,0.0
+B3SA3,0.0,0.0,0.0,0.0,0.0,0.0,0.0
+AXIA3,0.0,0.0,0.0,0.0,0.0,0.0,0.0
