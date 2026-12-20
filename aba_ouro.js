@@ -50,6 +50,22 @@ function fmtPct(v, casas = 1) {
   return v.toLocaleString('pt-BR', { minimumFractionDigits: casas, maximumFractionDigits: casas }) + '%';
 }
 
+// "R$ 1.600,00 - (+8,55%)" — diferença em R$ e, entre parênteses, a mesma
+// diferença em % relativa ao valor do ouro
+function celulaDiferenca(valorBase, valorOuro) {
+  const diff = valorBase - valorOuro;
+  const pct = valorOuro > 0 ? ((valorBase / valorOuro - 1) * 100) : 0;
+  const sinalDiff = diff < 0 ? '-' : '';
+  const sinalPct = pct >= 0 ? '+' : '';
+  return `${sinalDiff}${fmtR(Math.abs(diff))} - (${sinalPct}${fmtPct(pct)})`;
+}
+
+// quanto o valor representa do breakeven, em %: 80% = 20% abaixo, 140% = 40% acima
+function celulaPercentualBreakeven(valorBase, valorOuro) {
+  const pct = valorOuro > 0 ? (valorBase / valorOuro) * 100 : 0;
+  return `${pct.toLocaleString('pt-BR', { minimumFractionDigits: 0, maximumFractionDigits: 0 })}%`;
+}
+
 function formatarDataHora(iso) {
   if (!iso) return '—';
   try {
@@ -121,18 +137,15 @@ async function calcularVsOuro() {
 function renderizarFaixaOuro(linhas) {
   if (!linhas.length) return '';
 
-  const linhasOrdenadas = [...linhas].sort((a, b) => {
-    const da = a.breakeven > 0 ? (a.valorAtual / a.breakeven - 1) : 0;
-    const db = b.breakeven > 0 ? (b.valorAtual / b.breakeven - 1) : 0;
-    return da - db;
-  });
+  // mais distantes do breakeven (abaixo) em cima, mais acima do breakeven embaixo
+  const linhasOrdenadas = [...linhas].sort((a, b) => a.rentVsOuro - b.rentVsOuro);
 
   const itensHtml = linhasOrdenadas.map(l => {
     const lo = Math.min(l.min52, l.valorAtual, l.breakevenValorOuro);
     const hi = Math.max(l.max52, l.valorAtual, l.breakevenValorOuro);
     const span = (hi - lo) || 1;
     const pos = v => (((v - lo) / span) * 100).toFixed(1);
-    const diffPct = l.breakeven > 0 ? ((l.valorAtual / l.breakevenValorOuro - 1) * 100) : 0;
+    const diffPct = l.rentVsOuro;
     const corDiff = diffPct >= 0 ? 'verde' : 'vermelho';
 
     return `
@@ -219,22 +232,19 @@ export async function renderizarAbaOuro() {
       if (valorEl) valorEl.textContent = fmtR(precoBRLg);
       if (detalheEl) detalheEl.textContent = `Atualizado em ${formatarDataHora(atualizado)}`;
 
-      let mgTotal = 0, valorOuroTotal = 0, valorAtualTotal = 0, valorInvestidoTotal = 0;
+      let mgTotal = 0, valorOuroTotal = 0, valorAtualTotal = 0, media52Total = 0;
 
       const linhas = ativos.map(a => {
         const valorOuroHoje = (a.mgTotal / 1000) * precoBRLg;
         const rentVsOuro = valorOuroHoje > 0 ? (a.valorAtual / valorOuroHoje - 1) * 100 : 0;
-        // preço que o ouro precisaria custar (R$/g) para esse ativo empatar
-        const breakevenPrecoOuro = a.mgTotal > 0 ? a.valorAtual / (a.mgTotal / 1000) : 0;
         mgTotal += a.mgTotal;
         valorOuroTotal += valorOuroHoje;
         valorAtualTotal += a.valorAtual;
-        valorInvestidoTotal += a.valorInvestidoTotal;
+        media52Total += a.media52;
         return {
           ...a,
           valorOuroHoje,
           rentVsOuro,
-          breakeven: breakevenPrecoOuro,       // R$/g — para a tabela
           breakevenValorOuro: valorOuroHoje    // R$ — mesmo valor usado no gráfico de faixa
         };
       });
@@ -247,48 +257,52 @@ export async function renderizarAbaOuro() {
       if (faixaWrap) faixaWrap.innerHTML = renderizarFaixaOuro(linhas);
 
       const linhasHtml = linhas.map(l => {
-        const cor = l.rentVsOuro >= 0 ? 'verde' : 'vermelho';
-        const corBreak = l.breakeven > precoBRLg ? 'verde' : 'vermelho';
+        const corAtual = l.rentVsOuro >= 0 ? 'verde' : 'vermelho';
+        const pctMedia52 = l.valorOuroHoje > 0 ? (l.media52 / l.valorOuroHoje - 1) * 100 : 0;
+        const corMedia52 = pctMedia52 >= 0 ? 'verde' : 'vermelho';
+        const pctAtualBreak = l.valorOuroHoje > 0 ? (l.valorAtual / l.valorOuroHoje) * 100 : 0;
+        const pctMedia52Break = l.valorOuroHoje > 0 ? (l.media52 / l.valorOuroHoje) * 100 : 0;
         return `
           <tr>
             <td class="ouro-ativo">${l.ativo}</td>
-            <td>${fmtR(l.valorInvestidoTotal)}</td>
             <td>${l.mgTotal.toFixed(0)} mg</td>
-            <td>${fmtR(l.media52)}</td>
             <td>${fmtR(l.valorOuroHoje)}</td>
-            <td>${fmtR(l.valorAtual)}</td>
-            <td class="ouro-rent ${corBreak}">${fmtR(l.breakeven)}/g</td>
-            <td class="ouro-rent ${cor}">${fmtPct(l.rentVsOuro)}</td>
+            <td class="ouro-rent ${corAtual}">${celulaDiferenca(l.valorAtual, l.valorOuroHoje)}</td>
+            <td class="ouro-rent ${corMedia52}">${celulaDiferenca(l.media52, l.valorOuroHoje)}</td>
+            <td class="ouro-rent ${pctAtualBreak >= 100 ? 'verde' : 'vermelho'}">${celulaPercentualBreakeven(l.valorAtual, l.valorOuroHoje)}</td>
+            <td class="ouro-rent ${pctMedia52Break >= 100 ? 'verde' : 'vermelho'}">${celulaPercentualBreakeven(l.media52, l.valorOuroHoje)}</td>
           </tr>`;
       }).join('');
 
       const corTotal = rentTotal >= 0 ? 'verde' : 'vermelho';
+      const pctMedia52Total = valorOuroTotal > 0 ? (media52Total / valorOuroTotal - 1) * 100 : 0;
+      const corMedia52Total = pctMedia52Total >= 0 ? 'verde' : 'vermelho';
+      const pctAtualBreakTotal = valorOuroTotal > 0 ? (valorAtualTotal / valorOuroTotal) * 100 : 0;
+      const pctMedia52BreakTotal = valorOuroTotal > 0 ? (media52Total / valorOuroTotal) * 100 : 0;
 
       const tabelaHtml = `
         <table class="ouro-tabela">
           <thead>
             <tr>
               <th>Ativo</th>
-              <th>Investido</th>
-              <th>Ouro (mg)</th>
-              <th>52s Médio</th>
-              <th>Valor do Ouro Hoje</th>
-              <th>Valor Atual</th>
-              <th>Breakeven c/ Ouro</th>
-              <th>Rentab. vs Ouro</th>
+              <th>Ouro Investido (mg)</th>
+              <th>Valor Ouro (R$)</th>
+              <th>Dif. Atual vs Ouro</th>
+              <th>Dif. Méd. 52s vs Ouro</th>
+              <th>% Atual do Breakeven</th>
+              <th>% Méd. 52s do Breakeven</th>
             </tr>
           </thead>
           <tbody>${linhasHtml}</tbody>
           <tfoot>
             <tr>
               <td><strong>Total</strong></td>
-              <td><strong>${fmtR(valorInvestidoTotal)}</strong></td>
               <td><strong>${mgTotal.toFixed(0)} mg</strong></td>
-              <td>—</td>
               <td><strong>${fmtR(valorOuroTotal)}</strong></td>
-              <td><strong>${fmtR(valorAtualTotal)}</strong></td>
-              <td>${fmtR(precoBRLg)}/g (hoje)</td>
-              <td class="ouro-rent ${corTotal}"><strong>${fmtPct(rentTotal)}</strong></td>
+              <td class="ouro-rent ${corTotal}"><strong>${celulaDiferenca(valorAtualTotal, valorOuroTotal)}</strong></td>
+              <td class="ouro-rent ${corMedia52Total}"><strong>${celulaDiferenca(media52Total, valorOuroTotal)}</strong></td>
+              <td class="ouro-rent ${pctAtualBreakTotal >= 100 ? 'verde' : 'vermelho'}"><strong>${celulaPercentualBreakeven(valorAtualTotal, valorOuroTotal)}</strong></td>
+              <td class="ouro-rent ${pctMedia52BreakTotal >= 100 ? 'verde' : 'vermelho'}"><strong>${celulaPercentualBreakeven(media52Total, valorOuroTotal)}</strong></td>
             </tr>
           </tfoot>
         </table>`;
