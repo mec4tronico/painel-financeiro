@@ -326,3 +326,232 @@ td.dy-alerta {
   background: #fff4d6;
   font-weight: 600;
 }
+
+/* ============================================================
+   ABA AÇÕES — layout 40/50/50
+   ============================================================ */
+
+.acoes-layout {
+  display: grid;
+  grid-template-columns: 40% 1fr;
+  gap: 1rem;
+  align-items: start;
+}
+
+/* Coluna esquerda: slider 52s (100% altura) */
+.acoes-slider {
+  background: #fff;
+  border: 1px solid var(--cinza-borda);
+  border-radius: 12px;
+  padding: 1rem;
+  height: 100%;
+}
+.acoes-slider h2 {
+  margin: 0 0 0.75rem;
+  font-size: 1rem;
+  color: var(--azul-medio);
+}
+.slider-linha {
+  display: grid;
+  grid-template-columns: 80px 60px 1fr 48px;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.35rem 0;
+  font-size: 0.8rem;
+}
+.slider-linha .renda {
+  color: var(--texto-suave);
+  text-align: right;
+  white-space: nowrap;
+}
+.slider-linha .ticker {
+  font-weight: 600;
+  color: var(--azul-medio);
+}
+.slider-barra {
+  position: relative;
+  height: 12px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, #d9534f 0%, #f0ad4e 50%, #0a7d3b 100%);
+  overflow: visible;
+}
+.slider-barra .media {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 2px;
+  background: #1a2733;
+  left: 50%;
+  transform: translateX(-50%);
+  opacity: 0.7;
+}
+.slider-barra .marcador {
+  position: absolute;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #fff;
+  border: 2px solid #1a2733;
+  transform: translate(-50%, -50%);
+  box-shadow: 0 1px 3px rgba(0,0,0,0.25);
+}
+.slider-linha .posicao {
+  text-align: right;
+  font-weight: 600;
+}
+.slider-linha .posicao.vermelho { color: var(--vermelho); }
+.slider-linha .posicao.amarelo { color: #b26a00; }
+.slider-linha .posicao.verde { color: var(--verde); }
+.slider-rotulos {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.7rem;
+  color: var(--texto-suave);
+  margin-top: 0.15rem;
+}
+
+/* Coluna direita: empilha cards + renda */
+.acoes-direita {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+/* Cards "Onde aportar" */
+.acoes-cards {
+  background: #fff;
+  border: 1px solid var(--cinza-borda);
+  border-radius: 12px;
+  padding: 1rem;
+}
+.acoes-cards h2 {
+  margin: 0 0 0.75rem;
+  font-size: 1rem;
+  color: var(--azul-medio);
+}
+.cards-grade {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+}
+.card-oportunidade {
+  border-radius: 10px;
+  padding: 0.75rem 0.85rem;
+  border: 1px solid var(--cinza-borda);
+  background: #fff;
+}
+.card-oportunidade.verde {
+  background: #e6f6ec;
+  border-color: #0a7d3b;
+}
+.card-oportunidade.amarelo {
+  background: #fff8e1;
+  border-color: #b26a00;
+}
+.card-oportunidade.laranja {
+  background: #fff1e0;
+  border-color: #c2410c;
+}
+.card-oportunidade .cabecalho {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.5rem;
+  margin-bottom: 0.35rem;
+}
+.card-oportunidade .nome {
+  font-weight: 700;
+  font-size: 0.95rem;
+}
+.card-oportunidade.verde .nome { color: #0a7d3b; }
+.card-oportunidade.amarelo .nome { color: #b26a00; }
+.card-oportunidade.laranja .nome { color: #c2410c; }
+.card-oportunidade .setor {
+  font-size: 0.72rem;
+  color: var(--texto-suave);
+}
+.card-oportunidade .nota {
+  font-weight: 700;
+  font-size: 1rem;
+}
+.card-oportunidade .frase {
+  font-size: 0.78rem;
+  color: var(--texto);
+  margin: 0.15rem 0;
+}
+.card-oportunidade .frase .alerta {
+  color: #c2410c;
+  font-weight: 600;
+}
+
+/* Renda mensal — barras + donut */
+.acoes-renda {
+  background: #fff;
+  border: 1px solid var(--cinza-borda);
+  border-radius: 12px;
+  padding: 1rem;
+}
+.acoes-renda h2 {
+  margin: 0 0 0.75rem;
+  font-size: 1rem;
+  color: var(--azul-medio);
+}
+.renda-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+  align-items: center;
+}
+.renda-barras .linha {
+  display: grid;
+  grid-template-columns: 60px 1fr 80px;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.25rem 0;
+  font-size: 0.8rem;
+}
+.renda-barras .ticker {
+  font-weight: 600;
+  color: var(--azul-medio);
+}
+.renda-barras .barra {
+  height: 14px;
+  border-radius: 7px;
+  background: var(--azul-destaque);
+  min-width: 2px;
+}
+.renda-barras .valor {
+  text-align: right;
+  font-weight: 600;
+}
+.renda-donut {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.5rem;
+}
+.renda-donut svg { width: 160px; height: 160px; }
+.renda-donut .centro {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--azul-medio);
+  text-align: center;
+}
+.renda-concentracao {
+  font-size: 0.8rem;
+  color: var(--texto-suave);
+  margin-top: 0.5rem;
+  text-align: center;
+}
+
+/* Responsivo */
+@media (max-width: 900px) {
+  .acoes-layout {
+    grid-template-columns: 1fr;
+  }
+  .cards-grade,
+  .renda-grid {
+    grid-template-columns: 1fr;
+  }
+}
