@@ -73,44 +73,6 @@ main { padding: 1rem; max-width: 1400px; margin: 0 auto; }
 .aba-conteudo { display: none; }
 .aba-conteudo.ativa { display: block; }
 
-/* Caixas de construção (Ações / FIIs ainda vazias) */
-.construcao {
-  background: #fff;
-  border: 1px solid var(--cinza-borda);
-  border-radius: 12px;
-  padding: 1.25rem;
-  margin-bottom: 1rem;
-}
-.construcao h2 {
-  margin: 0 0 0.5rem;
-  font-size: 1.1rem;
-  color: var(--azul-medio);
-  display: flex; align-items: center; gap: 0.5rem;
-}
-.construcao p { margin: 0 0 1rem; color: var(--texto-suave); font-size: 0.9rem; }
-.grade-caixas {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 1rem;
-}
-.caixa-vazia {
-  background: var(--cinza-fundo);
-  border: 1px dashed var(--cinza-borda);
-  border-radius: 10px;
-  min-height: 140px;
-  display: flex; align-items: center; justify-content: center;
-  color: #9aaab8;
-  font-size: 0.85rem;
-  text-align: center;
-  padding: 0.75rem;
-}
-.caixa-vazia .icone {
-  display: block;
-  font-size: 1.5rem;
-  margin-bottom: 0.35rem;
-  opacity: 0.6;
-}
-
 /* Barra de ações / botão atualizar / log */
 .barra-acoes {
   display: flex;
@@ -199,7 +161,6 @@ td.zero { color: #9aaab8; }
   margin: 0 0 0.6rem;
 }
 
-/* Cards de somatório */
 .vg-grade-cards {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -235,11 +196,9 @@ td.zero { color: #9aaab8; }
 }
 .vg-card .valor.verde { color: var(--verde); }
 .vg-card .valor.vermelho { color: var(--vermelho); }
-
 .vg-card .detalhe.verde { color: var(--verde); }
 .vg-card .detalhe.vermelho { color: var(--vermelho); }
 
-/* Tabelas de saúde por classe */
 .vg-saude-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -271,7 +230,6 @@ td.zero { color: #9aaab8; }
 .vg-mini-tabela td.vs-media.neutro { color: #9aaab8; }
 .vg-mini-tabela td.dy { text-align: right; }
 
-/* Cards de renda mensal */
 .vg-renda-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -302,7 +260,6 @@ td.zero { color: #9aaab8; }
 .vg-renda-linha .valor.verde { color: var(--verde); }
 .vg-renda-linha .valor.vermelho { color: var(--vermelho); }
 
-/* Erro de aba */
 .erro-aba {
   background: var(--vermelho-fundo);
   color: var(--vermelho);
@@ -312,15 +269,6 @@ td.zero { color: #9aaab8; }
   font-size: 0.85rem;
 }
 
-/* Responsivo */
-@media (max-width: 720px) {
-  .vg-grade-cards,
-  .vg-saude-grid,
-  .vg-renda-grid {
-    grid-template-columns: 1fr;
-  }
-}
-
 td.dy-alerta {
   color: #b26a00;
   background: #fff4d6;
@@ -328,23 +276,44 @@ td.dy-alerta {
 }
 
 /* ============================================================
-   ABA AÇÕES — layout 40/50/50
+   ABA AÇÕES / FIIs — layout 50/50
    ============================================================ */
 
 .acoes-layout {
   display: grid;
-  grid-template-columns: 40% 1fr;
+  grid-template-columns: 1fr 1fr;
   gap: 1rem;
-  align-items: start;
+  align-items: stretch;
 }
 
-/* Coluna esquerda: slider 52s (100% altura) */
+/* Coluna esquerda: cards (100% altura) */
+.acoes-esquerda {
+  display: flex;
+  flex-direction: column;
+}
+.acoes-esquerda .acoes-cards {
+  flex: 1;
+  height: 100%;
+}
+
+/* Coluna direita: slider em cima + renda embaixo */
+.acoes-direita {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+.acoes-direita .acoes-slider,
+.acoes-direita .acoes-renda {
+  flex: 1;
+  min-height: 0;
+}
+
+/* Slider 52s */
 .acoes-slider {
   background: #fff;
   border: 1px solid var(--cinza-borda);
   border-radius: 12px;
   padding: 1rem;
-  height: 100%;
 }
 .acoes-slider h2 {
   margin: 0 0 0.75rem;
@@ -409,13 +378,6 @@ td.dy-alerta {
   font-size: 0.7rem;
   color: var(--texto-suave);
   margin-top: 0.15rem;
-}
-
-/* Coluna direita: empilha cards + renda */
-.acoes-direita {
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
 }
 
 /* Cards "Onde aportar" */
