@@ -1,16 +1,27 @@
 // ============================================================
-// aba_fiis.js — aba FIIs: slider 52s + cards + renda mensal
+// aba_fiis.js — aba FIIs: cards + slider 52s + renda mensal
 // ============================================================
 
 const CSV_PATRIMONIO = 'https://raw.githubusercontent.com/mec4tronico/painel-financeiro/main/patrimonio_consolidado.csv';
 const CSV_FIIS = 'https://raw.githubusercontent.com/mec4tronico/painel-financeiro/main/fiis.csv';
-const TETO_DY_FIIS = 20; // % — teto para a nota de Renda
+const WORKER_FUNDAMENTOS = 'https://painelfinanceiro-fundamento.augusto-gouveia2000.workers.dev/?arquivo=fiis.csv';
+const TETO_DY_FIIS = 20; // %
+const DELAY_MS = 2000;
 
 // ---------- utilitários ----------
 function parseCSV(texto) {
-  return texto.trim().split(/\r?\n/).map(l =>
-    l.split(',').map(c => c.trim().replace(/^"(.*)"$/, '$1').replace(/""/g, '"'))
-  );
+  return texto.trim().split(/\r?\n/).map(l => {
+    const valores = [];
+    let atual = '', dentroAspas = false;
+    for (let i = 0; i < l.length; i++) {
+      const ch = l[i];
+      if (ch === '"') { dentroAspas = !dentroAspas; continue; }
+      if (ch === ',' && !dentroAspas) { valores.push(atual); atual = ''; continue; }
+      atual += ch;
+    }
+    valores.push(atual);
+    return valores.map(c => c.trim());
+  });
 }
 
 function csvParaObjetos(texto) {
@@ -24,9 +35,19 @@ function csvParaObjetos(texto) {
   });
 }
 
+function escaparCampo(v) {
+  const s = String(v ?? '');
+  if (/[",\n]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
+  return s;
+}
+
+// Corrigido: detecta formato BR (vírgula decimal) vs US (ponto decimal)
 function num(v) {
   if (v == null) return 0;
-  const s = String(v).replace(/[%R$\s]/g, '').replace(/\./g, '').replace(',', '.');
+  let s = String(v).replace(/[%R$\s]/g, '');
+  if (s.includes(',')) {
+    s = s.replace(/\./g, '').replace(',', '.');
+  }
   const n = parseFloat(s);
   return isNaN(n) ? 0 : n;
 }
@@ -40,33 +61,27 @@ function fmtPct(v, casas = 1) {
 }
 
 // ---------- notas individuais (0–10) ----------
-
-// P/VP: desconto (<1) é bom; ágio (>1) é ruim. Teto em 10.
 function notaPVP(v) {
-  if (v <= 0) return 5; // sem dado → neutro
-  if (v < 1) return 10; // desconto → máximo
-  if (v === 1) return 5; // neutro
-  // ágio: quanto maior, pior (1 → 5, 2 → 0)
+  if (v <= 0) return 5;
+  if (v < 1) return 10;
+  if (v === 1) return 5;
   return Math.max(0, 5 - (v - 1) * 5);
 }
 
-// Vacância: quanto menor, melhor.
 function notaVacancia(v) {
   if (v <= 0) return 10;
-  if (v <= 10) return 10 - (v / 10) * 5; // 0 → 10, 10 → 5
-  if (v <= 20) return 5 - ((v - 10) / 10) * 5; // 10 → 5, 20 → 0
+  if (v <= 10) return 10 - (v / 10) * 5;
+  if (v <= 20) return 5 - ((v - 10) / 10) * 5;
   return 0;
 }
 
-// Liquidez: quanto maior, melhor. Referência: ≥ R$ 1 mi/dia → 10.
 function notaLiquidez(v) {
   if (v >= 1_000_000) return 10;
-  if (v >= 500_000) return 5 + ((v - 500_000) / 500_000) * 5; // 5 → 10
-  if (v >= 100_000) return (v / 500_000) * 5; // 0 → 5
+  if (v >= 500_000) return 5 + ((v - 500_000) / 500_000) * 5;
+  if (v >= 100_000) return (v / 500_000) * 5;
   return 0;
 }
 
-// Média de um par, ignorando 0.0 (não aplicável). Se ambos 0.0 → 5 (neutro).
 function mediaPar(a, b) {
   const va = a > 0 ? a : null;
   const vb = b > 0 ? b : null;
@@ -82,25 +97,21 @@ function frasePreco(posicao) {
   if (posicao <= 70) return 'Está no meio';
   return 'Está no topo';
 }
-
 function fraseRenda(dy) {
   if (dy >= 0.8 * TETO_DY_FIIS) return 'Paga muito bem';
   if (dy >= 0.4 * TETO_DY_FIIS) return 'Paga bem';
   return 'Paga pouco';
 }
-
 function frasePVP(score) {
   if (score >= 7) return 'Desconto';
   if (score >= 4) return 'Neutro';
   return 'Ágio';
 }
-
 function fraseVacancia(score) {
   if (score >= 7) return 'Ocupação boa';
   if (score >= 4) return 'Vacância média';
   return 'Vacância alta';
 }
-
 function fraseLiquidez(score) {
   if (score >= 7) return 'Liquidez boa';
   if (score >= 4) return 'Liquidez média';
@@ -150,12 +161,12 @@ function calcularFiis(patrimonio, fundamentos) {
     a.vacanciaScore = a.vacancia > 0 ? notaVacancia(a.vacancia) : 5;
     a.liquidezScore = a.liquidez > 0 ? notaLiquidez(a.liquidez) : 5;
 
-    a.negocio = a.pvpScore + a.vacanciaScore + a.liquidezScore; // 0–30
+    a.negocio = a.pvpScore + a.vacanciaScore + a.liquidezScore;
 
-    a.precoScore = (1 - a.posicao / 100) * 35; // 0–35
-    a.rendaScore = Math.min(a.dy / TETO_DY_FIIS, 1) * 35; // 0–35
+    a.precoScore = (1 - a.posicao / 100) * 35;
+    a.rendaScore = Math.min(a.dy / TETO_DY_FIIS, 1) * 35;
 
-    a.nota = a.precoScore + a.rendaScore + a.negocio; // 0–100
+    a.nota = a.precoScore + a.rendaScore + a.negocio;
 
     a.faixa = a.nota > 67 ? 'verde' : (a.nota >= 33 ? 'amarelo' : 'laranja');
   });
@@ -249,6 +260,57 @@ function renderRenda(fiis) {
     </div>`;
 }
 
+// ---------- atualizar fundamentos ----------
+async function atualizarFundamentos(btn, statusEl) {
+  btn.disabled = true;
+  if (statusEl) statusEl.textContent = 'Atualizando fundamentos...';
+  try {
+    const respCSV = await fetch(CSV_FIIS + '?t=' + Date.now(), { cache: 'no-store' });
+    if (!respCSV.ok) throw new Error(`HTTP ${respCSV.status} ao ler fiis.csv`);
+    const tickers = csvParaObjetos(await respCSV.text()).map(o => o.Ativo).filter(Boolean);
+
+    const registros = [];
+    for (const ticker of tickers) {
+      try {
+        const r = await window.buscarFundamentosFii(ticker);
+        registros.push(r);
+        if (statusEl) statusEl.textContent = `Atualizando... ${ticker}`;
+      } catch (e) {
+        registros.push({
+          ativo: ticker, pVp: '0.0', vacancia: '0.0',
+          liquidez: '0.0', segmento: '0.0', patrimonioLiquido: '0.0',
+          dataAtualizacao: new Date().toISOString().slice(0, 10)
+        });
+      }
+      await new Promise(res => setTimeout(res, DELAY_MS));
+    }
+
+    const header = 'Ativo,P_VP,Vacancia,Liquidez,Segmento,PatrimonioLiquido,DataAtualizacao';
+    const linhas = registros.map(r =>
+      [r.ativo, r.pVp, r.vacancia, r.liquidez, r.segmento, r.patrimonioLiquido, r.dataAtualizacao]
+        .map(escaparCampo).join(',')
+    );
+    const csvNovo = [header, ...linhas].join('\n');
+
+    const respPost = await fetch(WORKER_FUNDAMENTOS, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/csv; charset=UTF-8' },
+      body: csvNovo
+    });
+    if (!respPost.ok) {
+      const t = await respPost.text().catch(() => '');
+      throw new Error(`Worker HTTP ${respPost.status}: ${t}`);
+    }
+    if (statusEl) statusEl.textContent = 'Fundamentos atualizados.';
+  } catch (e) {
+    console.error('[FIIs] erro ao atualizar fundamentos:', e);
+    if (statusEl) statusEl.textContent = 'Erro: ' + e.message;
+  } finally {
+    btn.disabled = false;
+  }
+}
+
+// ---------- render principal ----------
 export async function renderizarAbaFiis(dadosPatrimonio) {
   const secao = document.getElementById('fiis');
   if (!secao) return;
@@ -266,13 +328,26 @@ export async function renderizarAbaFiis(dadosPatrimonio) {
     const { fiis } = calcularFiis(patrimonio, fundamentos);
 
     secao.innerHTML = `
+      <div class="barra-acoes">
+        <button id="btnAtualizarFundamentosFiis" class="btn-atualizar">🔄 Atualizar Fundamentos</button>
+        <span id="statusFundamentosFiis" class="status-inline"></span>
+      </div>
       <div class="acoes-layout">
-        ${renderSlider(fiis)}
-        <div class="acoes-direita">
+        <div class="acoes-esquerda">
           ${renderCards(fiis)}
+        </div>
+        <div class="acoes-direita">
+          ${renderSlider(fiis)}
           ${renderRenda(fiis)}
         </div>
       </div>`;
+
+    const btn = document.getElementById('btnAtualizarFundamentosFiis');
+    const statusEl = document.getElementById('statusFundamentosFiis');
+    btn?.addEventListener('click', async () => {
+      await atualizarFundamentos(btn, statusEl);
+      await renderizarAbaFiis(patrimonio);
+    });
   } catch (e) {
     console.error('[FIIs] erro:', e);
     secao.innerHTML = `<div class="erro-aba">Erro ao carregar a aba FIIs: ${e.message}</div>`;
