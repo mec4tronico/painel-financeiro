@@ -1,8 +1,10 @@
 // ============================================================
 // aba_ouro.js — aba Ouro: cotação do ouro hoje (BRL/g)
+// Fonte: gold-api.com (CORS aberto, sem chave) + câmbio USD/BRL
 // ============================================================
 
-const API_OURO = 'https://api.goldprice.dev/v1/convert?from=XAU&to=BRL&amount=1&unit=gram';
+const API_OURO_USD = 'https://api.gold-api.com/price/XAU';
+const API_CAMBIO = 'https://open.er-api.com/v6/latest/USD';
 
 function fmtR(v) {
   return 'R$ ' + Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -17,27 +19,33 @@ function formatarDataHora(iso) {
 }
 
 async function buscarCotacaoOuro() {
-  const resp = await fetch(API_OURO, { cache: 'no-store' });
-  if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-  const data = await resp.json();
+  // 1. Ouro em USD/onça (gold-api.com — CORS aberto)
+  const respOuro = await fetch(API_OURO_USD, { cache: 'no-store' });
+  if (!respOuro.ok) throw new Error(`Ouro HTTP ${respOuro.status}`);
+  const dataOuro = await respOuro.json();
 
-  // goldprice.dev devolve algo como { result: { value: ..., ... } } ou { value: ... }
-  // vamos tentar os formatos mais comuns
-  let valor = null;
-  if (data && typeof data === 'object') {
-    if (data.result && data.result.value != null) valor = data.result.value;
-    else if (data.value != null) valor = data.value;
-    else if (data.data && data.data.value != null) valor = data.data.value;
-    else if (Array.isArray(data) && data[0] && data[0].value != null) valor = data[0].value;
+  if (!dataOuro || dataOuro.price == null) {
+    throw new Error('Resposta do ouro sem preço: ' + JSON.stringify(dataOuro).slice(0, 200));
   }
 
-  if (valor == null || !Number.isFinite(Number(valor))) {
-    throw new Error('Formato de resposta inesperado: ' + JSON.stringify(data).slice(0, 200));
+  // 2. Câmbio USD/BRL (open.er-api.com — CORS aberto)
+  const respCambio = await fetch(API_CAMBIO, { cache: 'no-store' });
+  if (!respCambio.ok) throw new Error(`Câmbio HTTP ${respCambio.status}`);
+  const dataCambio = await respCambio.json();
+
+  const brl = dataCambio?.rates?.BRL;
+  if (!brl || !Number.isFinite(Number(brl))) {
+    throw new Error('Câmbio USD/BRL indisponível');
   }
+
+  // 3. Converter: USD/onça → BRL/grama
+  const ouroBRLg = (Number(dataOuro.price) / 31.1035) * Number(brl);
 
   return {
-    precoBRLg: Number(valor),
-    atualizado: data.updatedAt || data.updated_at || new Date().toISOString()
+    precoBRLg: ouroBRLg,
+    ouroUSDoz: Number(dataOuro.price),
+    cambioUSD: Number(brl),
+    atualizado: dataOuro.updatedAt || new Date().toISOString()
   };
 }
 
@@ -79,5 +87,5 @@ export async function renderizarAbaOuro() {
   }
 
   btn?.addEventListener('click', atualizar);
-  await atualizar(); // busca ao abrir a aba
+  await atualizar();
 }
