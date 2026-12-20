@@ -52,6 +52,16 @@ async function renderizarAbas() {
     if (sec) sec.innerHTML = '<div class="erro-aba">Aba Visão Geral não pôde ser carregada.</div>';
   }
 
+  // Ações
+  const acoes = await carregarAba('./aba_acoes.js');
+  if (acoes?.renderizarAbaAcoes) {
+    try { await acoes.renderizarAbaAcoes(dados); }
+    catch (e) { console.error('[Ações] erro:', e); }
+  } else {
+    const sec = document.getElementById('acoes');
+    if (sec) sec.innerHTML = '<div class="erro-aba">Aba Ações não pôde ser carregada.</div>';
+  }
+
   // Tabela de Patrimônio
   const tabela = await carregarAba('./aba_tabela.js');
   if (tabela?.renderizarTabelaPatrimonio) {
