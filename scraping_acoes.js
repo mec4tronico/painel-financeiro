@@ -1,54 +1,93 @@
 // scraping_acoes.js — extrai fundamentos do StatusInvest via Worker de proxy
-// Escopo: ROE, DivLiqEBITDA, Setor. Payout fora do escopo (depende de JS).
+// Escopo: ROE, DivLiqEBITDA, Setor. Payout fora do escopo (não vem no HTML inicial).
 
 const PROXY_URL = 'https://financasonline.augusto-gouveia2000.workers.dev/?url=';
 
-// ⚠️ AJUSTAR QUANDO COLAR O HTML DA CAIXA "VISÃO GERAL"
-// Estratégia: procura o rótulo "SETOR" e pega o texto do elemento irmão/seguinte.
-// Se o HTML confirmar outra estrutura, trocar apenas esta função.
+function normalizar(txt) {
+  return (txt || '')
+    .toString()
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function limparNumero(txt) {
+  if (!txt) return '';
+  return txt.replace(/[%R$\s]/g, '').replace(/\./g, '').replace(',', '.');
+}
+
+// --- Fonte principal: input hidden #indicator-current (JSON com todos os indicadores) ---
+function extrairIndicadoresJSON(doc) {
+  const input = doc.querySelector('#indicator-current');
+  if (!input) return null;
+  try {
+    const arr = JSON.parse(input.value);
+    const mapa = {};
+    for (const item of arr) {
+      if (item && item.Key) {
+        mapa[item.Key] = item.Value_F != null ? item.Value_F : String(item.Value ?? '');
+      }
+    }
+    return mapa;
+  } catch (e) {
+    return null;
+  }
+}
+
+// --- Fallback: busca h3.title com texto normalizado (caso o input não exista) ---
+function obterValorPorTitulo(doc, variacoes) {
+  const alvos = variacoes.map(normalizar);
+  const h3s = Array.from(doc.querySelectorAll('h3.title'));
+  for (const h of h3s) {
+    const t = normalizar(h.textContent);
+    if (alvos.includes(t)) {
+      let container = h.parentElement;
+      for (let i = 0; i < 3 && container; i++) {
+        const strong = container.querySelector('strong.value');
+        if (strong) return (strong.textContent || '').trim();
+        container = container.parentElement;
+      }
+    }
+  }
+  return '';
+}
+
+// --- Setor: rótulo SETOR + texto irmão (confirmado no HTML: div.fw-700 "SETOR" + small) ---
 function extrairSetor(doc) {
-  // Tenta 1: rótulo com texto SETOR, pega o próximo elemento com texto
-  const rotulos = Array.from(doc.querySelectorAll('*')).filter(el => {
-    const t = (el.textContent || '').trim().toUpperCase();
-    return t === 'SETOR' && el.children.length === 0;
+  // tenta o padrão confirmado: botão com div.fw-700 = SETOR e small irmão
+  const divs = Array.from(doc.querySelectorAll('div.fw-700'));
+  for (const d of divs) {
+    if ((d.textContent || '').trim().toUpperCase() === 'SETOR') {
+      const small = d.parentElement && d.parentElement.querySelector('small');
+      if (small && small.textContent.trim()) return small.textContent.trim();
+    }
+  }
+  // fallback: procura qualquer elemento com texto SETOR e pega o próximo texto não vazio
+  const todos = Array.from(doc.querySelectorAll('*')).filter(el => {
+    return (el.textContent || '').trim().toUpperCase() === 'SETOR' && el.children.length === 0;
   });
-  for (const rotulo of rotulos) {
-    // sobe até o container e procura um valor textual não vazio diferente do rótulo
+  for (const rotulo of todos) {
     let container = rotulo.parentElement;
     for (let i = 0; i < 3 && container; i++) {
-      const candidatos = Array.from(container.querySelectorAll('*')).filter(el => {
+      const cand = Array.from(container.querySelectorAll('*')).filter(el => {
         if (el === rotulo || el.contains(rotulo)) return false;
         const t = (el.textContent || '').trim();
         return t && t.toUpperCase() !== 'SETOR' && el.children.length === 0;
       });
-      if (candidatos.length) return candidatos[0].textContent.trim();
+      if (cand.length) return cand[0].textContent.trim();
       container = container.parentElement;
     }
   }
   return '';
 }
 
-// Reaproveita a lógica do obterValorPorTitulo do scraping.js:
-// h3.title com texto exato + strong.value próximo.
-function obterValorPorTitulo(doc, titulo) {
-  const h3s = Array.from(doc.querySelectorAll('h3.title'));
-  const alvo = h3s.find(h => (h.textContent || '').trim().toUpperCase() === titulo.toUpperCase());
-  if (!alvo) return '';
-  // procura strong.value no mesmo container (pai ou avô)
-  let container = alvo.parentElement;
-  for (let i = 0; i < 3 && container; i++) {
-    const strong = container.querySelector('strong.value');
-    if (strong) return (strong.textContent || '').trim();
-    container = container.parentElement;
-  }
-  return '';
-}
-
-function limparNumero(txt) {
-  if (!txt) return '';
-  // remove %, R$, pontos de milhar, troca vírgula por ponto
-  return txt.replace(/[%R$\s]/g, '').replace(/\./g, '').replace(',', '.');
-}
+const VARIACOES_EBITDA = [
+  'Dív. líquida/EBITDA',
+  'Dívida líquida / EBITDA',
+  'Dívida Líquida / EBITDA',
+  'Dív. Líquida/EBITDA'
+];
 
 async function buscarFundamentosAcao(ticker) {
   const urlStatus = `https://statusinvest.com.br/acoes/${ticker.toLowerCase()}`;
@@ -57,8 +96,19 @@ async function buscarFundamentosAcao(ticker) {
   const html = await resp.text();
   const doc = new DOMParser().parseFromString(html, 'text/html');
 
-  const roe = limparNumero(obterValorPorTitulo(doc, 'ROE'));
-  const divLiqEbitda = limparNumero(obterValorPorTitulo(doc, 'Dívida Líquida / EBITDA'));
+  const mapa = extrairIndicadoresJSON(doc);
+
+  let roe = '';
+  let divLiqEbitda = '';
+  if (mapa) {
+    roe = limparNumero(mapa['roe'] || '');
+    divLiqEbitda = limparNumero(mapa['dividaliquida_ebitda'] || '');
+  } else {
+    // fallback se o input hidden não vier
+    roe = limparNumero(obterValorPorTitulo(doc, ['ROE']));
+    divLiqEbitda = limparNumero(obterValorPorTitulo(doc, VARIACOES_EBITDA));
+  }
+
   const setor = extrairSetor(doc);
 
   return {
