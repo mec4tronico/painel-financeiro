@@ -1,14 +1,12 @@
 // ============================================================
-// atualizar.js (versão simplificada)
+// atualizar.js
 // ============================================================
 // Responsabilidade:
 // 1. Ler patrimonio_consolidado.csv
 // 2. Fazer scraping de cada ativo (via scraping.js)
 // 3. Atualizar as colunas mapeadas
 // 4. Gravar o CSV atualizado no GitHub (via Worker de CSV)
-//
-// NÃO chama calculos.js nesta primeira etapa.
-// O ponto de integração está marcado com "TODO: calculos".
+// 5. Gravar o histórico do dia no historico.csv (via Worker de Fundamentos)
 // ============================================================
 
 import { buscarIndicadoresStatusInvest } from './scraping.js';
@@ -18,8 +16,14 @@ import { estadoDY, salvarEstadoDY } from './estado.js';
 const ARQUIVO_CSV =
    "https://raw.githubusercontent.com/mec4tronico/painel-financeiro/main/patrimonio_consolidado.csv";
 
+const ARQUIVO_HISTORICO =
+  "https://raw.githubusercontent.com/mec4tronico/painel-financeiro/main/historico.csv";
+
 const URL_WORKER_CSV =
   "https://financasonline-csv.augusto-gouveia2000.workers.dev/";
+
+const URL_WORKER_FUNDAMENTOS =
+  "https://painelfinanceiro-fundamento.augusto-gouveia2000.workers.dev/?arquivo=historico.csv";
 
 // ============================================================
 // MAPEAMENTO: chave do scraping.js → coluna do CSV
@@ -65,12 +69,37 @@ function formatarDataAtualizacao() {
   return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
 }
 
+function formatarDataISO() {
+  const d = new Date();
+  const p = n => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`;
+}
+
 // ============================================================
 // LER CSV
 // ============================================================
 async function carregarPatrimonio() {
   const resp = await fetch(`${ARQUIVO_CSV}?t=${Date.now()}`, { cache: 'no-store' });
   if (!resp.ok) throw new Error(`Não foi possível carregar CSV (HTTP ${resp.status}).`);
+  const texto = await resp.text();
+  const linhas = texto.trim().split(/\r?\n/);
+  const cabecalho = separarLinhaCSV(linhas[0]).map(v => v.trim());
+  const dados = [];
+  for (let i = 1; i < linhas.length; i++) {
+    if (!linhas[i].trim()) continue;
+    const valores = separarLinhaCSV(linhas[i]);
+    while (valores.length < cabecalho.length) valores.push("");
+    const reg = {};
+    cabecalho.forEach((c, idx) => reg[c] = valores[idx] || "");
+    dados.push(reg);
+  }
+  return { cabecalho, dados };
+}
+
+async function carregarHistorico() {
+  const resp = await fetch(`${ARQUIVO_HISTORICO}?t=${Date.now()}`, { cache: 'no-store' });
+  if (resp.status === 404) return { cabecalho: [], dados: [] };
+  if (!resp.ok) throw new Error(`Não foi possível carregar historico.csv (HTTP ${resp.status}).`);
   const texto = await resp.text();
   const linhas = texto.trim().split(/\r?\n/);
   const cabecalho = separarLinhaCSV(linhas[0]).map(v => v.trim());
@@ -109,6 +138,18 @@ async function gravarNoWorker(dados, cabecalho) {
   return json;
 }
 
+async function gravarHistoricoNoWorker(dados, cabecalho) {
+  const resp = await fetch(URL_WORKER_FUNDAMENTOS, {
+    method: "POST",
+    headers: { "Content-Type": "text/csv; charset=UTF-8" },
+    body: gerarCSV(dados, cabecalho)
+  });
+  let json;
+  try { json = await resp.json(); } catch { throw new Error(`Worker de Fundamentos: resposta inválida (HTTP ${resp.status})`); }
+  if (!resp.ok || !json.sucesso) throw new Error(json.erro || `Worker de Fundamentos: HTTP ${resp.status}`);
+  return json;
+}
+
 // ============================================================
 // VALIDAR RESULTADO DO SCRAPING
 // ============================================================
@@ -122,6 +163,55 @@ function dadosValidos(dados) {
     }
   }
   return false;
+}
+
+// ============================================================
+// HISTÓRICO — grava uma linha por dia, lendo pelo nome das colunas
+// ============================================================
+async function gravarHistorico({ dadosPatrimonio, onProgress = () => {} } = {}) {
+  try {
+    onProgress("Verificando histórico...");
+    const { cabecalho, dados } = await carregarHistorico();
+
+    // Se o arquivo não existe ou está vazio, não dá pra gravar (precisa do header)
+    if (!cabecalho.length) {
+      onProgress("⚠️ historico.csv não encontrado ou vazio. Pulando gravação do histórico.", "erro");
+      return;
+    }
+
+    const dataHoje = formatarDataISO();
+
+    // Já existe linha com a data de hoje? → ignora (1 gravação por dia)
+    if (dados.some(reg => (reg.Data || '').trim() === dataHoje)) {
+      onProgress(`Histórico de ${dataHoje} já registrado. Ignorando.`, "ok");
+      return;
+    }
+
+    // Mapa ativo → ValorAtual (do patrimonio atualizado)
+    const mapaValores = {};
+    for (const reg of (dadosPatrimonio || [])) {
+      mapaValores[reg.Ativo] = reg.ValorAtual;
+    }
+
+    // Monta linha nova usando o header do historico.csv como referência
+    // (lê pelo nome da coluna, não por posição)
+    const novaLinha = {};
+    for (const col of cabecalho) {
+      if (col === 'Data') {
+        novaLinha[col] = dataHoje;
+      } else {
+        novaLinha[col] = mapaValores[col] !== undefined ? mapaValores[col] : '';
+      }
+    }
+
+    const dadosAtualizados = [...dados, novaLinha];
+    onProgress(`Gravando histórico de ${dataHoje} (${dadosAtualizados.length} linhas)...`);
+
+    const resp = await gravarHistoricoNoWorker(dadosAtualizados, cabecalho);
+    onProgress(`Histórico gravado. Commit: ${resp.commit || '(sem commit)'}`, "ok");
+  } catch (e) {
+    onProgress(`⚠️ Falha ao gravar histórico: ${e.message}`, "erro");
+  }
 }
 
 // ============================================================
@@ -139,7 +229,6 @@ async function atualizarScraping({ onProgress = () => {} } = {}) {
   onProgress(`Total de ativos: ${total}`);
   onProgress(`Colunas: ${cabecalho.join(', ')}`);
 
-  // Colunas viáveis (existem no cabeçalho)
   const colunasViaveis = {};
   for (const [titulo, coluna] of Object.entries(MAPEAMENTO)) {
     if (cabecalho.includes(coluna)) colunasViaveis[coluna] = titulo;
@@ -169,7 +258,6 @@ async function atualizarScraping({ onProgress = () => {} } = {}) {
         if (col === 'DY') {
           const dyNovo = parseFloat(String(valor).replace(',', '.'));
           if (!isFinite(dyNovo) || dyNovo <= 0) {
-            // scraping não trouxe DY válido: preserva o antigo e marca alerta
             estadoDY.set(reg.Ativo, 'alerta');
             continue;
           }
@@ -195,7 +283,7 @@ async function atualizarScraping({ onProgress = () => {} } = {}) {
 
   onProgress(`\nScraping concluído: ${atualizados} OK, ${erros} erros`, erros ? "erro" : "ok");
 
-  salvarEstadoDY(estadoDY); // persiste o alerta no localStorage
+  salvarEstadoDY(estadoDY);
 
   let dadosParaGravar = dados;
   try {
@@ -208,6 +296,9 @@ async function atualizarScraping({ onProgress = () => {} } = {}) {
   onProgress("Gravando CSV no GitHub...");
   const respGrav = await gravarNoWorker(dadosParaGravar, cabecalho);
   onProgress(`CSV gravado. Commit: ${respGrav.commit || '(sem commit)'}`, "ok");
+
+  // Histórico: grava depois do CSV principal (1x por dia)
+  await gravarHistorico({ dadosPatrimonio: dadosParaGravar, onProgress });
 
   return { total, atualizados, erros, commit: respGrav.commit || null };
 }
