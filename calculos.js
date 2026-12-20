@@ -53,32 +53,6 @@ function formatarResultado(numero) {
 // ============================================================
 // CALCULAR MÉDIA DE 52 SEMANAS
 // ============================================================
-//
-// Calcula:
-// - Preço médio entre Min52 e Max52
-// - Valor fictício da posição nesse preço
-// - Renda anual fictícia usando o DY
-// - Renda mensal fictícia
-//
-// Recebe um registro do patrimônio.
-//
-// Exemplo:
-// {
-//     Quantidade: "100",
-//     Min52: "10,00",
-//     Max52: "20,00",
-//     DY: "8,00"
-// }
-//
-// Retorna:
-// {
-//     media52S,
-//     valorFicticio,
-//     rendaAnualFicticia,
-//     rendaMensalFicticia
-// }
-// ============================================================
-
 export function calcularMedia52S(registro) {
 
     if (!registro) {
@@ -114,44 +88,18 @@ export function calcularMedia52S(registro) {
         ativo
     );
 
+    const media52S = (min52 + max52) / 2;
 
-    // ------------------------------------------------------------
-    // 1. Preço médio entre mínima e máxima de 52 semanas
-    // ------------------------------------------------------------
+    const valorFicticio = quantidade * media52S;
 
-    const media52S =
-        (min52 + max52) / 2;
+    const rendaAnualFicticia = valorFicticio * dy / 100;
 
+    const rendaMensalFicticia = rendaAnualFicticia / 12;
 
-    // ------------------------------------------------------------
-    // 2. Valor fictício da posição nesse preço
-    // ------------------------------------------------------------
+    const valorAtualPosicao = quantidade * converterNumero(registro.ValorAtual, "ValorAtual", ativo);
 
-    const valorFicticio =
-        quantidade * media52S;
+    const diferencaValorAtual = valorAtualPosicao - valorFicticio;
 
-
-    // ------------------------------------------------------------
-    // 3. Renda anual fictícia
-    // ------------------------------------------------------------
-
-    const rendaAnualFicticia =
-        valorFicticio * dy / 100;
-
-
-    // ------------------------------------------------------------
-    // 4. Renda mensal fictícia
-    // ------------------------------------------------------------
-
-    const rendaMensalFicticia =
-        rendaAnualFicticia / 12;
-
-    const valorAtualPosicao =
-        quantidade * registro.ValorAtual;
-    
-    const diferencaValorAtual =
-        valorAtualPosicao - valorFicticio;
-    
     return {
         media52S,
         valorFicticio,
@@ -214,20 +162,22 @@ export function calcularColunasPatrimonio(patrimonio) {
             ativo
         );
 
-        const valorAtualPosicao =
-            quantidade * valorAtual;
+        const valorAtualPosicao = quantidade * valorAtual;
 
-        const lucroPrejuizo =
-            valorAtualPosicao - totalInvestido;
+        const lucroPrejuizo = valorAtualPosicao - totalInvestido;
 
-        const rendaAnualEstimada =
-            valorAtualPosicao * dy / 100;
+        const rendaAnualEstimada = valorAtualPosicao * dy / 100;
 
-        const valorPosicaoMax52 =
-            quantidade * max52;
+        const valorPosicaoMax52 = quantidade * max52;
 
-        const valorPosicaoMin52 =
-            quantidade * min52;
+        const valorPosicaoMin52 = quantidade * min52;
+
+        // ---- NOVO: renda pela média 52s ----
+        const media52S = (min52 + max52) / 2;
+        const valorPosicaoMedia52 = quantidade * media52S;
+        const rendaAnualMedia52 = valorPosicaoMedia52 * dy / 100;
+        const rendaMensalMedia52 = rendaAnualMedia52 / 12;
+        // -------------------------------------
 
         return {
             registro,
@@ -239,27 +189,26 @@ export function calcularColunasPatrimonio(patrimonio) {
                 : lucroPrejuizo / totalInvestido * 100,
 
             rendaAnualEstimada,
-            rendaMensalEstimada:
-                rendaAnualEstimada / 12,
+            rendaMensalEstimada: rendaAnualEstimada / 12,
 
             valorPosicaoMax52,
             valorPosicaoMin52,
 
-            potencialFinanceiroMax52:
-                valorPosicaoMax52 - valorAtualPosicao,
+            potencialFinanceiroMax52: valorPosicaoMax52 - valorAtualPosicao,
+            riscoFinanceiroMin52: valorAtualPosicao - valorPosicaoMin52,
 
-            riscoFinanceiroMin52:
-                valorAtualPosicao - valorPosicaoMin52
+            // NOVO
+            valorPosicaoMedia52,
+            rendaAnualMedia52,
+            rendaMensalMedia52
         };
     });
 
 
-    const valorTotalDaCarteira =
-        linhasCalculadas.reduce(
-            (total, linha) =>
-                total + linha.valorAtualPosicao,
-            0
-        );
+    const valorTotalDaCarteira = linhasCalculadas.reduce(
+        (total, linha) => total + linha.valorAtualPosicao,
+        0
+    );
 
 
     if (valorTotalDaCarteira === 0) {
@@ -273,57 +222,33 @@ export function calcularColunasPatrimonio(patrimonio) {
 
         ...linha.registro,
 
-        ValorAtualPosicao:
-            formatarResultado(
-                linha.valorAtualPosicao
-            ),
+        ValorAtualPosicao: formatarResultado(linha.valorAtualPosicao),
 
-        LucroPrejuizo:
-            formatarResultado(
-                linha.lucroPrejuizo
-            ),
+        LucroPrejuizo: formatarResultado(linha.lucroPrejuizo),
 
-        Rentabilidade:
-            linha.rentabilidade === null
-                ? ""
-                : formatarResultado(
-                    linha.rentabilidade
-                ),
+        Rentabilidade: linha.rentabilidade === null
+            ? ""
+            : formatarResultado(linha.rentabilidade),
 
-        PesoCarteira:
-            formatarResultado(
-                linha.valorAtualPosicao /
-                valorTotalDaCarteira * 100
-            ),
+        PesoCarteira: formatarResultado(
+            linha.valorAtualPosicao / valorTotalDaCarteira * 100
+        ),
 
-        RendaAnualEstimada:
-            formatarResultado(
-                linha.rendaAnualEstimada
-            ),
+        RendaAnualEstimada: formatarResultado(linha.rendaAnualEstimada),
 
-        RendaMensalEstimada:
-            formatarResultado(
-                linha.rendaMensalEstimada
-            ),
+        RendaMensalEstimada: formatarResultado(linha.rendaMensalEstimada),
 
-        ValorPosicaoMax52:
-            formatarResultado(
-                linha.valorPosicaoMax52
-            ),
+        ValorPosicaoMax52: formatarResultado(linha.valorPosicaoMax52),
 
-        ValorPosicaoMin52:
-            formatarResultado(
-                linha.valorPosicaoMin52
-            ),
+        ValorPosicaoMin52: formatarResultado(linha.valorPosicaoMin52),
 
-        PotencialFinanceiroMax52:
-            formatarResultado(
-                linha.potencialFinanceiroMax52
-            ),
+        PotencialFinanceiroMax52: formatarResultado(linha.potencialFinanceiroMax52),
 
-        RiscoFinanceiroMin52:
-            formatarResultado(
-                linha.riscoFinanceiroMin52
-            )
+        RiscoFinanceiroMin52: formatarResultado(linha.riscoFinanceiroMin52),
+
+        // NOVAS COLUNAS
+        ValorPosicaoMedia52: formatarResultado(linha.valorPosicaoMedia52),
+        RendaAnualMedia52: formatarResultado(linha.rendaAnualMedia52),
+        RendaMensalMedia52: formatarResultado(linha.rendaMensalMedia52)
     }));
 }
