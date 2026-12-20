@@ -545,3 +545,51 @@ td.dy-alerta {
   font-size: 0.8rem;
   color: var(--texto-suave);
 }
+
+/* ============================================================
+   ABA OURO — tabela
+   ============================================================ */
+.ouro-tabela-wrap {
+  background: #fff;
+  border: 1px solid var(--cinza-borda);
+  border-radius: 12px;
+  padding: 1rem;
+  margin-top: 1rem;
+  overflow-x: auto;
+}
+.ouro-tabela {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+}
+.ouro-tabela th {
+  text-align: right;
+  padding: 0.5rem 0.6rem;
+  background: var(--azul-medio);
+  color: #fff;
+  font-weight: 600;
+  border-bottom: 2px solid var(--azul-escuro);
+  white-space: nowrap;
+}
+.ouro-tabela th:first-child,
+.ouro-tabela td:first-child {
+  text-align: left;
+}
+.ouro-tabela td {
+  padding: 0.4rem 0.6rem;
+  border-bottom: 1px solid var(--cinza-borda);
+  text-align: right;
+  white-space: nowrap;
+}
+.ouro-tabela tbody tr:hover { background: #f7faff; }
+.ouro-tabela .ouro-ativo {
+  font-weight: 700;
+  color: var(--azul-medio);
+}
+.ouro-tabela .ouro-rent.verde { color: var(--verde); font-weight: 600; }
+.ouro-tabela .ouro-rent.vermelho { color: var(--vermelho); font-weight: 600; }
+.ouro-tabela tfoot td {
+  border-top: 2px solid var(--cinza-borda);
+  padding-top: 0.6rem;
+  background: #f7faff;
+}
