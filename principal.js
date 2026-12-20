@@ -71,7 +71,17 @@ async function renderizarAbas() {
     const sec = document.getElementById('fiis');
     if (sec) sec.innerHTML = '<div class="erro-aba">Aba FIIs não pôde ser carregada.</div>';
   }
-
+  
+  // Ouro
+  const ouro = await carregarAba('./aba_ouro.js');
+  if (ouro?.renderizarAbaOuro) {
+    try { await ouro.renderizarAbaOuro(); }
+    catch (e) { console.error('[Ouro] erro:', e); }
+  } else {
+    const sec = document.getElementById('ouro');
+    if (sec) sec.innerHTML = '<div class="erro-aba">Aba Ouro não pôde ser carregada.</div>';
+  }
+  
   // Tabela de Patrimônio
   const tabela = await carregarAba('./aba_tabela.js');
   if (tabela?.renderizarTabelaPatrimonio) {
