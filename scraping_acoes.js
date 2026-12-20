@@ -1,5 +1,5 @@
 // scraping_acoes.js — extrai fundamentos do StatusInvest via Worker de proxy
-// Escopo: ROE, DivLiqEBITDA, Setor. Payout fora do escopo (não vem no HTML inicial).
+// Escopo: ROE, DivLiqEBITDA, LiquidezCorrente, ROA, DivLiqPL, Setor.
 
 const PROXY_URL = 'https://financasonline.augusto-gouveia2000.workers.dev/?url=';
 
@@ -13,8 +13,11 @@ function normalizar(txt) {
 }
 
 function limparNumero(txt) {
-  if (!txt) return '';
-  return txt.replace(/[%R$\s]/g, '').replace(/\./g, '').replace(',', '.');
+  if (!txt) return '0.0';
+  const limpo = txt.replace(/[%R$\s]/g, '').replace(/\./g, '').replace(',', '.');
+  // se não for um número válido (ex.: "-", "N/A"), retorna 0.0
+  if (!/^-?\d+(\.\d+)?$/.test(limpo)) return '0.0';
+  return limpo;
 }
 
 // --- Fonte principal: input hidden #indicator-current (JSON com todos os indicadores) ---
@@ -55,7 +58,6 @@ function obterValorPorTitulo(doc, variacoes) {
 
 // --- Setor: rótulo SETOR + texto irmão (confirmado no HTML: div.fw-700 "SETOR" + small) ---
 function extrairSetor(doc) {
-  // tenta o padrão confirmado: botão com div.fw-700 = SETOR e small irmão
   const divs = Array.from(doc.querySelectorAll('div.fw-700'));
   for (const d of divs) {
     if ((d.textContent || '').trim().toUpperCase() === 'SETOR') {
@@ -63,7 +65,6 @@ function extrairSetor(doc) {
       if (small && small.textContent.trim()) return small.textContent.trim();
     }
   }
-  // fallback: procura qualquer elemento com texto SETOR e pega o próximo texto não vazio
   const todos = Array.from(doc.querySelectorAll('*')).filter(el => {
     return (el.textContent || '').trim().toUpperCase() === 'SETOR' && el.children.length === 0;
   });
@@ -89,6 +90,14 @@ const VARIACOES_EBITDA = [
   'Dív. Líquida/EBITDA'
 ];
 
+const VARIACOES_LIQUIDEZ = [
+  'Liq. corrente',
+  'Liquidez corrente'
+];
+
+const VARIACOES_ROA = ['ROA'];
+const VARIACOES_DIVLIQPL = ['Dív. líquida/PL', 'Dívida líquida/PL', 'Dívida Líquida/PL'];
+
 async function buscarFundamentosAcao(ticker) {
   const urlStatus = `https://statusinvest.com.br/acoes/${ticker.toLowerCase()}`;
   const resp = await fetch(PROXY_URL + encodeURIComponent(urlStatus));
@@ -98,15 +107,24 @@ async function buscarFundamentosAcao(ticker) {
 
   const mapa = extrairIndicadoresJSON(doc);
 
-  let roe = '';
-  let divLiqEbitda = '';
+  let roe = '0.0';
+  let divLiqEbitda = '0.0';
+  let liquidezCorrente = '0.0';
+  let roa = '0.0';
+  let divLiqPl = '0.0';
+
   if (mapa) {
     roe = limparNumero(mapa['roe'] || '');
     divLiqEbitda = limparNumero(mapa['dividaliquida_ebitda'] || '');
+    liquidezCorrente = limparNumero(mapa['liquidezcorrente'] || '');
+    roa = limparNumero(mapa['roa'] || '');
+    divLiqPl = limparNumero(mapa['dividaliquida_patrimonioliquido'] || '');
   } else {
-    // fallback se o input hidden não vier
     roe = limparNumero(obterValorPorTitulo(doc, ['ROE']));
     divLiqEbitda = limparNumero(obterValorPorTitulo(doc, VARIACOES_EBITDA));
+    liquidezCorrente = limparNumero(obterValorPorTitulo(doc, VARIACOES_LIQUIDEZ));
+    roa = limparNumero(obterValorPorTitulo(doc, VARIACOES_ROA));
+    divLiqPl = limparNumero(obterValorPorTitulo(doc, VARIACOES_DIVLIQPL));
   }
 
   const setor = extrairSetor(doc);
@@ -115,6 +133,9 @@ async function buscarFundamentosAcao(ticker) {
     ativo: ticker,
     roe,
     divLiqEbitda,
+    liquidezCorrente,
+    roa,
+    divLiqPl,
     setor,
     dataAtualizacao: new Date().toISOString().slice(0, 10)
   };
