@@ -195,8 +195,7 @@ export function calcularColunasPatrimonio(patrimonio) {
             valorPosicaoMin52,
 
             potencialFinanceiroMax52: valorPosicaoMax52 - valorAtualPosicao,
-            riscoFinanceiroMin52: valorAtualPosicao - valorPosicaoMin52,
-
+            riscoFinanceiroMin52: valorPosicaoMin52 - valorAtualPosicao   // negativo (perda com sinal)
             // NOVO
             valorPosicaoMedia52,
             rendaAnualMedia52,
