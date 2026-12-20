@@ -1,10 +1,9 @@
 // ============================================================
 // aba_ouro.js — aba Ouro: cotação do ouro hoje (BRL/g)
-// Fonte: gold-api.com (CORS aberto, sem chave) + câmbio USD/BRL
+// Fonte: Worker de cotação (gold.augusto-gouveia2000.workers.dev)
 // ============================================================
 
-const API_OURO_USD = 'https://api.gold-api.com/price/XAU';
-const API_CAMBIO = 'https://open.er-api.com/v6/latest/USD';
+const API_OURO = 'https://gold.augusto-gouveia2000.workers.dev/';
 
 function fmtR(v) {
   return 'R$ ' + Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -19,33 +18,18 @@ function formatarDataHora(iso) {
 }
 
 async function buscarCotacaoOuro() {
-  // 1. Ouro em USD/onça (gold-api.com — CORS aberto)
-  const respOuro = await fetch(API_OURO_USD, { cache: 'no-store' });
-  if (!respOuro.ok) throw new Error(`Ouro HTTP ${respOuro.status}`);
-  const dataOuro = await respOuro.json();
+  const resp = await fetch(API_OURO, { cache: 'no-store' });
+  if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+  const data = await resp.json();
 
-  if (!dataOuro || dataOuro.price == null) {
-    throw new Error('Resposta do ouro sem preço: ' + JSON.stringify(dataOuro).slice(0, 200));
+  if (data.erro) throw new Error(data.erro);
+  if (data.ouroBRLg == null || !Number.isFinite(Number(data.ouroBRLg))) {
+    throw new Error('Resposta sem ouroBRLg: ' + JSON.stringify(data).slice(0, 200));
   }
-
-  // 2. Câmbio USD/BRL (open.er-api.com — CORS aberto)
-  const respCambio = await fetch(API_CAMBIO, { cache: 'no-store' });
-  if (!respCambio.ok) throw new Error(`Câmbio HTTP ${respCambio.status}`);
-  const dataCambio = await respCambio.json();
-
-  const brl = dataCambio?.rates?.BRL;
-  if (!brl || !Number.isFinite(Number(brl))) {
-    throw new Error('Câmbio USD/BRL indisponível');
-  }
-
-  // 3. Converter: USD/onça → BRL/grama
-  const ouroBRLg = (Number(dataOuro.price) / 31.1035) * Number(brl);
 
   return {
-    precoBRLg: ouroBRLg,
-    ouroUSDoz: Number(dataOuro.price),
-    cambioUSD: Number(brl),
-    atualizado: dataOuro.updatedAt || new Date().toISOString()
+    precoBRLg: Number(data.ouroBRLg),
+    atualizado: data.atualizado || new Date().toISOString()
   };
 }
 
