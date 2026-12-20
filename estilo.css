@@ -517,3 +517,31 @@ td.dy-alerta {
     grid-template-columns: 1fr;
   }
 }
+/* ============================================================
+   ABA OURO
+   ============================================================ */
+.ouro-card-grande {
+  background: #fff;
+  border: 1px solid var(--cinza-borda);
+  border-radius: 12px;
+  padding: 1.5rem 2rem;
+  text-align: center;
+  max-width: 480px;
+  margin: 0 auto;
+}
+.ouro-card-grande .rotulo {
+  font-size: 0.85rem;
+  color: var(--texto-suave);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.ouro-card-grande .valor {
+  font-size: 2.4rem;
+  font-weight: 700;
+  color: var(--azul-medio);
+  margin: 0.4rem 0;
+}
+.ouro-card-grande .detalhe {
+  font-size: 0.8rem;
+  color: var(--texto-suave);
+}
