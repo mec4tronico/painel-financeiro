@@ -1,7 +1,7 @@
 // teste_novidades.js — botão "Atualizar Ações": lê acoes.csv, scrapeia, grava via Worker novo
 
 const CSV_ACOES_URL = 'https://raw.githubusercontent.com/mec4tronico/painel-financeiro/main/acoes.csv';
-const WORKER_FUNDAMENTOS = 'https://painelfinanceiro-fundamentos.augusto-gouveia2000.workers.dev/?arquivo=acoes.csv';
+const WORKER_FUNDAMENTOS = 'https://painelfinanceiro-fundamento.augusto-gouveia2000.workers.dev/?arquivo=acoes.csv';
 const DELAY_MS = 500;
 
 function log(msg) {
