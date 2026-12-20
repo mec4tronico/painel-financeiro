@@ -24,7 +24,6 @@ function converterNumero(valor, coluna, ativo) {
         throw new Error(`${ativo}: ${coluna} está vazio.`);
     }
 
-    // Aceita tanto 49.84 quanto o formato brasileiro 18.058,53.
     if (texto.includes(",")) {
         texto = texto.replace(/\./g, "").replace(",", ".");
     }
@@ -38,7 +37,6 @@ function converterNumero(valor, coluna, ativo) {
     return numero;
 }
 
-
 function formatarResultado(numero) {
 
     const arredondado = Math.round(
@@ -48,7 +46,6 @@ function formatarResultado(numero) {
     return (Object.is(arredondado, -0) ? 0 : arredondado)
         .toFixed(2);
 }
-
 
 // ============================================================
 // CALCULAR MÉDIA DE 52 SEMANAS
@@ -109,11 +106,8 @@ export function calcularMedia52S(registro) {
     };
 }
 
-
 // ============================================================
 // FUNÇÃO PRINCIPAL
-// Retorna uma nova lista: o app só substitui o patrimônio após
-// todos os ativos serem validados e calculados.
 // ============================================================
 
 export function calcularColunasPatrimonio(patrimonio) {
@@ -195,7 +189,8 @@ export function calcularColunasPatrimonio(patrimonio) {
             valorPosicaoMin52,
 
             potencialFinanceiroMax52: valorPosicaoMax52 - valorAtualPosicao,
-            riscoFinanceiroMin52: valorPosicaoMin52 - valorAtualPosicao   // negativo (perda com sinal)
+            riscoFinanceiroMin52: valorPosicaoMin52 - valorAtualPosicao,   // ← vírgula aqui
+
             // NOVO
             valorPosicaoMedia52,
             rendaAnualMedia52,
@@ -203,19 +198,16 @@ export function calcularColunasPatrimonio(patrimonio) {
         };
     });
 
-
     const valorTotalDaCarteira = linhasCalculadas.reduce(
         (total, linha) => total + linha.valorAtualPosicao,
         0
     );
-
 
     if (valorTotalDaCarteira === 0) {
         throw new Error(
             "Valor total da carteira é zero; não é possível calcular PesoCarteira."
         );
     }
-
 
     return linhasCalculadas.map(linha => ({
 
