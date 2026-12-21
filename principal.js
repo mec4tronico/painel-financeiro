@@ -82,6 +82,16 @@ async function renderizarAbas() {
     if (sec) sec.innerHTML = '<div class="erro-aba">Aba Ouro não pôde ser carregada.</div>';
   }
   
+  // Inflação
+  const inflacao = await carregarAba('./aba_inflacao.js');
+  if (inflacao?.renderizarAbaInflacao) {
+    try { inflacao.renderizarAbaInflacao(); }
+    catch (e) { console.error('[Inflação] erro:', e); }
+  } else {
+    const sec = document.getElementById('inflacao');
+    if (sec) sec.innerHTML = '<div class="erro-aba">Aba Inflação não pôde ser carregada.</div>';
+  }
+
   // Tabela de Patrimônio
   const tabela = await carregarAba('./aba_tabela.js');
   if (tabela?.renderizarTabelaPatrimonio) {
