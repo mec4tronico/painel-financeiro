@@ -1,10 +1,13 @@
 // scraping_fiis.js — extrai fundamentos de FIIs do StatusInvest via Worker de proxy
 // Escopo: P/VP, Vacância, Liquidez, Segmento, Patrimônio Líquido.
 // DY não é extraído aqui (vem do patrimonio_consolidado.csv).
+// Identificadores com sufixo FIIs para evitar colisão com scraping_acoes.js
+// (PROXY_URL, normalizar, limparNumero, obterValorPorTitulo são compartilhados
+// no escopo global porque ambos os arquivos são carregados como scripts clássicos).
 
-const PROXY_URL = 'https://financasonline.augusto-gouveia2000.workers.dev/?url=';
+const PROXY_URL_FIIS = 'https://financasonline.augusto-gouveia2000.workers.dev/?url=';
 
-function normalizar(txt) {
+function normalizarFIIs(txt) {
   return (txt || '')
     .toString()
     .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
@@ -13,7 +16,7 @@ function normalizar(txt) {
     .trim();
 }
 
-function limparNumero(txt) {
+function limparNumeroFIIs(txt) {
   if (!txt) return '0.0';
   const limpo = String(txt).replace(/[%R$\s]/g, '').replace(/\./g, '').replace(',', '.');
   if (!/^-?\d+(\.\d+)?$/.test(limpo)) return '0.0';
@@ -21,11 +24,11 @@ function limparNumero(txt) {
 }
 
 // --- busca valor por h3.title (P/VP, Dividend Yield etc.) ---
-function obterValorPorTitulo(doc, variacoes) {
-  const alvos = variacoes.map(normalizar);
+function obterValorPorTituloFIIs(doc, variacoes) {
+  const alvos = variacoes.map(normalizarFIIs);
   const h3s = Array.from(doc.querySelectorAll('h3.title'));
   for (const h of h3s) {
-    const t = normalizar(h.textContent);
+    const t = normalizarFIIs(h.textContent);
     if (alvos.includes(t)) {
       let container = h.parentElement;
       for (let i = 0; i < 3 && container; i++) {
@@ -39,11 +42,11 @@ function obterValorPorTitulo(doc, variacoes) {
 }
 
 // --- busca valor por rótulo small.label (VACÂNCIA) ---
-function obterValorPorLabel(doc, variacoes) {
-  const alvos = variacoes.map(normalizar);
+function obterValorPorLabelFIIs(doc, variacoes) {
+  const alvos = variacoes.map(normalizarFIIs);
   const labels = Array.from(doc.querySelectorAll('small.label'));
   for (const l of labels) {
-    if (alvos.includes(normalizar(l.textContent))) {
+    if (alvos.includes(normalizarFIIs(l.textContent))) {
       let container = l.parentElement;
       for (let i = 0; i < 2 && container; i++) {
         const strong = container.querySelector('strong.value');
@@ -56,11 +59,11 @@ function obterValorPorLabel(doc, variacoes) {
 }
 
 // --- busca valor por span.sub-value (Segmento, Liquidez média diária) ---
-function obterValorPorSubValue(doc, variacoes) {
-  const alvos = variacoes.map(normalizar);
+function obterValorPorSubValueFIIs(doc, variacoes) {
+  const alvos = variacoes.map(normalizarFIIs);
   const spans = Array.from(doc.querySelectorAll('span.sub-value'));
   for (const s of spans) {
-    if (alvos.includes(normalizar(s.textContent))) {
+    if (alvos.includes(normalizarFIIs(s.textContent))) {
       // procura strong.value no mesmo container (pai ou avô)
       let container = s.parentElement;
       for (let i = 0; i < 3 && container; i++) {
@@ -74,7 +77,7 @@ function obterValorPorSubValue(doc, variacoes) {
 }
 
 // --- Patrimônio líquido via JSON-LD InvestmentFund ---
-function extrairPatrimonioLiquido(doc) {
+function extrairPatrimonioLiquidoFIIs(doc) {
   const scripts = Array.from(doc.querySelectorAll('script[type="application/ld+json"]'));
   for (const s of scripts) {
     try {
@@ -87,23 +90,23 @@ function extrairPatrimonioLiquido(doc) {
   return '';
 }
 
-const VARIACOES_PVP = ['P/VP'];
-const VARIACOES_VACANCIA = ['VACÂNCIA', 'Vacância'];
-const VARIACOES_LIQUIDEZ = ['Liquidez média diária', 'Liq. méd. diária'];
-const VARIACOES_SEGMENTO = ['Segmento'];
+const VARIACOES_PVP_FIIS = ['P/VP'];
+const VARIACOES_VACANCIA_FIIS = ['VACÂNCIA', 'Vacância'];
+const VARIACOES_LIQUIDEZ_FIIS = ['Liquidez média diária', 'Liq. méd. diária'];
+const VARIACOES_SEGMENTO_FIIS = ['Segmento'];
 
 async function buscarFundamentosFii(ticker) {
   const urlStatus = `https://statusinvest.com.br/fundos-imobiliarios/${ticker.toLowerCase()}`;
-  const resp = await fetch(PROXY_URL + encodeURIComponent(urlStatus));
+  const resp = await fetch(PROXY_URL_FIIS + encodeURIComponent(urlStatus));
   if (!resp.ok) throw new Error(`HTTP ${resp.status} para ${ticker}`);
   const html = await resp.text();
   const doc = new DOMParser().parseFromString(html, 'text/html');
 
-  const pvp = limparNumero(obterValorPorTitulo(doc, VARIACOES_PVP));
-  const vacancia = limparNumero(obterValorPorLabel(doc, VARIACOES_VACANCIA));
-  const liquidez = limparNumero(obterValorPorSubValue(doc, VARIACOES_LIQUIDEZ));
-  const segmento = obterValorPorSubValue(doc, VARIACOES_SEGMENTO);
-  const patrimonioLiquido = extrairPatrimonioLiquido(doc);
+  const pvp = limparNumeroFIIs(obterValorPorTituloFIIs(doc, VARIACOES_PVP_FIIS));
+  const vacancia = limparNumeroFIIs(obterValorPorLabelFIIs(doc, VARIACOES_VACANCIA_FIIS));
+  const liquidez = limparNumeroFIIs(obterValorPorSubValueFIIs(doc, VARIACOES_LIQUIDEZ_FIIS));
+  const segmento = obterValorPorSubValueFIIs(doc, VARIACOES_SEGMENTO_FIIS);
+  const patrimonioLiquido = extrairPatrimonioLiquidoFIIs(doc);
 
   return {
     ativo: ticker,
