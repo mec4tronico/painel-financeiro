@@ -14,6 +14,11 @@ document.querySelectorAll('#abas button').forEach(btn => {
     document.querySelectorAll('.aba-conteudo').forEach(sec => sec.classList.remove('ativa'));
     const alvo = document.getElementById(btn.dataset.aba);
     if (alvo) alvo.classList.add('ativa');
+
+    // Ouro e Inflação: busca os dados ao abrir a aba, se ainda não houver tabela
+    if (['ouro', 'inflacao'].includes(btn.dataset.aba) && !alvo?.querySelector('.ouro-tabela')) {
+      alvo?.querySelector('.btn-atualizar')?.click();
+    }
   });
 });
 
