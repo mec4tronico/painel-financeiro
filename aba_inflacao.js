@@ -67,7 +67,7 @@ async function calcular() {
     const a = ativos[c.Ativo] ??= {
       ativo: c.Ativo, investido: 0, ipca: 0, cdi: 0,
       atual: num(p.ValorAtualPosicao),
-      min: num(p.ValorPosicaoMin52), max: num(p.ValorPosicaoMax52)
+      min: num(p.ValorPosicaoMin52), media: num(p.ValorPosicaoMedia52), max: num(p.ValorPosicaoMax52)
     };
     const v = num(c.ValorInvestido);
     a.investido += v;
@@ -104,12 +104,12 @@ function faixa(l) {
 function montar({ linhas, semPosicao, ultimoIpca }) {
   const ordenadas = [...linhas].sort((a, b) => a.atual / a.ipca - b.atual / b.ipca);
   const total = linhas.reduce((s, l) => {
-    for (const k of ['investido', 'atual', 'ipca', 'cdi']) s[k] += l[k];
+    for (const k of ['investido', 'atual', 'media', 'ipca', 'cdi']) s[k] += l[k];
     return s;
-  }, { investido: 0, atual: 0, ipca: 0, cdi: 0 });
+  }, { investido: 0, atual: 0, media: 0, ipca: 0, cdi: 0 });
 
   const tr = (l, nome) => `<tr><td><strong>${nome}</strong></td><td>${fmtR(l.investido)}</td>
-    <td>${fmtR(l.atual)}</td><td>${fmtR(l.ipca)}</td>${celula(l.atual, l.ipca)}${celula(l.atual, l.cdi)}</tr>`;
+    <td>${fmtR(l.atual)}</td><td>${fmtR(l.ipca)}</td>${celula(l.atual, l.ipca)}${celula(l.atual, l.cdi)}${celula(l.media, l.ipca)}${celula(l.media, l.cdi)}</tr>`;
 
   return `
     <p class="inf-nota">IPCA disponível até ${ultimoIpca?.split('-').reverse().join('/') ?? '—'}. Sem dividendos; CDI bruto, sem IR.
@@ -117,7 +117,7 @@ function montar({ linhas, semPosicao, ultimoIpca }) {
     <p class="inf-nota">Barra: mínima a máxima de 52 semanas. Ponto azul: valor atual. Losango: investido corrigido pelo IPCA.</p>
     ${ordenadas.map(faixa).join('')}
     <div class="inf-rolagem"><table class="ouro-tabela">
-      <thead><tr><th>Ativo</th><th>Investido</th><th>Valor atual</th><th>Corrigido IPCA</th><th>Ganho real (IPCA)</th><th>Dif. vs CDI</th></tr></thead>
+      <thead><tr><th>Ativo</th><th>Investido</th><th>Valor atual</th><th>Corrigido IPCA</th><th>Ganho real (IPCA)</th><th>Dif. vs CDI</th><th>Méd. 52s vs IPCA</th><th>Méd. 52s vs CDI</th></tr></thead>
       <tbody>${[...ordenadas].reverse().map(l => tr(l, l.ativo)).join('')}</tbody>
       <tfoot>${tr(total, 'Total')}</tfoot>
     </table></div>`;
@@ -134,7 +134,7 @@ export function renderizarAbaInflacao() {
       .inf-linha span{text-align:right;font-weight:600}
       .inf-trilha{position:relative;height:22px;margin:0 7px}
       .inf-trilha i{position:absolute}
-      .inf-barra{top:7px;height:8px;border-radius:4px;background:#e8a317}
+      .inf-barra{top:7px;height:8px;border-radius:4px;background:linear-gradient(to right,#d73027,#fee08b,#1a9850)}
       .inf-atual,.inf-meta{top:5px;width:12px;height:12px;margin-left:-6px}
       .inf-atual{background:#2563eb;border-radius:50%}
       .inf-meta{background:#333;transform:rotate(45deg) scale(.85)}
