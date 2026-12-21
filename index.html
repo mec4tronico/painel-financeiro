@@ -18,7 +18,7 @@
     <button data-aba="visao-geral" class="ativo">📊 Visão Geral</button>
     <button data-aba="acoes">📈 Ações</button>
     <button data-aba="fiis">🏢 FIIs</button>
-    <button data-aba="ouro">🪙 Ouro</button>
+    <button data-aba="ouro"> Ouro</button>
     <button data-aba="tabela">📋 Tabela de Patrimônio</button>
   </nav>
 
@@ -63,6 +63,11 @@
     </section>
   </main>
 
+  <!-- Scraping — define window.buscarFundamentosAcao e window.buscarFundamentosFii -->
+  <script src="./scraping_acoes.js"></script>
+  <script src="./scraping_fiis.js"></script>
+
+  <!-- Módulo principal -->
   <script type="module" src="./principal.js"></script>
 </body>
 </html>
